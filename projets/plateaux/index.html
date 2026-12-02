@@ -20,8 +20,8 @@
   <link rel="stylesheet" href="../../assets/auth/session.css?v=20261113-alignment-1">
   <script defer src="../../assets/auth/session.js?v=20261102-remember-1"></script>
   <link rel="preload" href="assets/instrument-serif.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=20261202-ordre-3">
-  <script type="module" src="app.mjs?v=20261202-ordre-3"></script>
+  <link rel="stylesheet" href="styles.css?v=20261202-validation-1">
+  <script type="module" src="app.mjs?v=20261202-validation-3"></script>
 </head>
 <body class="plateaux-page">
   <div id="plateaux" class="p-app">
@@ -90,7 +90,7 @@
         <div data-form-feedback></div>
 
         <ul class="p-tasks" data-tasks aria-label="Tâches à faire"></ul>
-        <p class="p-reorder-hint" id="p-reorder-hint" hidden>Maintiens une ligne pour déplacer la tâche dans sa priorité. Au clavier : Espace, puis les flèches.</p>
+        <p class="p-sr-only" id="p-reorder-hint">Maintiens une ligne pour déplacer la tâche dans sa priorité. Au clavier : Espace, puis les flèches.</p>
         <p class="p-sr-only" data-reorder-status role="status" aria-live="polite"></p>
         <p class="p-empty" data-open-empty hidden>Aucune tâche à faire</p>
         <details class="p-done">

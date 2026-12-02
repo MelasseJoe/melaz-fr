@@ -3,6 +3,7 @@ import {
   notebookFromReply, tasksInList, defaultList, allLists, byPriority, newId,
 } from './core.mjs?v=20261202-ordre-1';
 import {installTaskReorder} from './reorder.mjs?v=20261202-ordre-3';
+import {taskCompletionFeedback, taskRestorationFeedback} from './completion.mjs?v=20261202-validation-2';
 
 const app = document.getElementById('plateaux');
 const find = selector => app.querySelector(selector);
@@ -272,7 +273,6 @@ function sync() {
     find('[data-open-empty]').hidden = open > 0;
     find('[data-done-empty]').hidden = done > 0;
     renderRows(visible);
-    find('#p-reorder-hint').hidden = activeList === allLists || !openRows.querySelector('[data-reorderable=true]');
   }
   newList.disabled = newTask.disabled = back.disabled = renameButton.disabled = busy || !ready;
   renameSave.disabled = busy || !ready;
@@ -359,7 +359,7 @@ function stopSaving() {
 function saveError(error) {
   feedback(error.message, true, !error.status || error.status >= 500);
 }
-async function mutate(action, input) {
+async function mutate(action, input, {animateCompletion = false, animateRestoration = false} = {}) {
   if (busy || sorting || !ready) return null;
   const original = tasks;
   startSaving();
@@ -376,7 +376,9 @@ async function mutate(action, input) {
     return updated;
   });
   if (action === 'delete') tasks = tasks.filter(task => task.id !== input.id);
-  sync();
+  if (animateCompletion) taskReorder.animate(sync);
+  else sync();
+  if (animateRestoration) taskRestorationFeedback(openRows.querySelector(`[data-task="${input.id}"]`));
   try {
     const saved = taskFromReply((await request(action, input)).task);
     if (saved.id !== input.id) throw new Error('La tâche renvoyée est invalide. Recharge tes tâches.');
@@ -570,17 +572,17 @@ listPage.addEventListener('click', event => {
     event.preventDefault();
     return;
   }
-  // Un appui bref sur le titre conserve l’action de l’ancien label.
-  const text = event.target.closest('[data-reorder]');
-  if (text) {
-    text.closest('.p-row').querySelector('input[type=checkbox]').click();
+  const action = event.target.closest('[data-actions]');
+  if (action) {
+    const id = action.closest('.p-row').dataset.task;
+    editorId = editorId === id ? null : id;
+    sync();
     return;
   }
-  const action = event.target.closest('[data-actions]');
-  if (!action || busy) return;
-  const id = action.closest('.p-row').dataset.task;
-  editorId = editorId === id ? null : id;
-  sync();
+  const row = event.target.closest('.p-row');
+  // Le label gère déjà la case : ne pas la basculer une seconde fois.
+  if (!row || event.target.closest('.p-toggle, .p-editor')) return;
+  row.querySelector('input[type=checkbox]').click();
 });
 listPage.addEventListener('keydown', event => {
   if (event.key !== 'Escape' || editorId === null) return;
@@ -599,9 +601,15 @@ listPage.addEventListener('change', async event => {
     check.checked = task.done;
     return;
   }
-  const keyboard = document.activeElement === check && check.matches(':focus-visible');
+  const keyboard = row.contains(document.activeElement) && document.activeElement.matches(':focus-visible');
   const neighbour = row.nextElementSibling ?? row.previousElementSibling;
-  const saved = await mutate('update', {id:task.id, revision:task.revision, done:check.checked});
+  const completing = check.checked;
+  const playSound = completing ? taskCompletionFeedback(row, {keyboard}) : null;
+  const saved = await mutate('update', {id:task.id, revision:task.revision, done:completing}, {
+    animateCompletion:completing && !keyboard,
+    animateRestoration:!completing && !keyboard,
+  });
+  if (saved?.done) playSound?.();
   if (keyboard) {
     const next = neighbour?.querySelector('input[type=checkbox]') ?? donePanel.querySelector('summary');
     const target = !row.isConnected || (saved?.done && !donePanel.open) ? next : check;
