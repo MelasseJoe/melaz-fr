@@ -265,7 +265,7 @@ body {
 .p-feedback .p-message { flex: 1 1 150px; }
 .p-message[data-error=true] { color: var(--danger); }
 @media (hover: hover) and (pointer: fine) {
-  .p-main button:not(.p-primary):hover:not(:disabled) { background: var(--wash); }
+  .p-main button:not(.p-primary):not(.p-task-text):hover:not(:disabled) { background: var(--wash); }
   .p-main .p-primary:hover:not(:disabled) { opacity: .88; }
   .p-hub:hover { text-decoration: underline; text-underline-offset: 3px; }
 }
@@ -275,3 +275,47 @@ body {
   .p-home-heading { padding-bottom: 28px; }
   .p-tasks { padding-inline: 15px; }
 }
+
+/* Toute la ligne peut être saisie ; les appuis brefs gardent leurs actions. */
+.p-check { cursor: auto; }
+.p-toggle { position: relative; display: grid; align-items: center; flex: 0 0 32px; min-height: 44px; cursor: pointer; }
+.p-toggle::before { content: ''; position: absolute; inset: 0 0 0 -12px; }
+.p-toggle .p-check-face { width: 18px; }
+.p-main .p-task-text {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 5px 0;
+  border-radius: 3px;
+  text-align: start;
+  overflow-wrap: anywhere;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: pan-y;
+}
+.p-main .p-task-text:disabled { cursor: default; opacity: 1; }
+.p-main .p-task-text:is(:hover, :active):not(:disabled) { background: transparent; }
+.p-row[data-reorderable=true] .p-task-text { cursor: grab; }
+.p-row[data-reorderable=true] { cursor: grab; touch-action: pan-y; -webkit-touch-callout: none; }
+.p-row[data-done=true] [data-task-title] { text-decoration: line-through; color: var(--muted); }
+.p-row-main { border-radius: 7px; }
+.p-drag-source .p-row-main { opacity: 0; }
+.p-sorting, .p-sorting * { user-select: none; -webkit-user-select: none; cursor: grabbing !important; }
+.p-app.p-drag-layer {
+  position: fixed;
+  z-index: 1000;
+  max-width: none;
+  margin: 0;
+  padding: 0 12px;
+  pointer-events: none;
+  border: 0;
+  border-radius: 9px;
+  background: var(--sheet);
+  box-shadow: 0 8px 24px light-dark(rgb(0 0 0 / .14), rgb(0 0 0 / .35));
+  will-change: transform;
+}
+.p-drag-layer .p-row { list-style: none; margin: 0; padding: 0; border: 0; }
+.p-app .p-reorder-hint { margin: 9px 3px 0; color: var(--muted); font-size: 12px; }
+.p-sr-only { position: absolute; width: 1px; height: 1px; margin: -1px !important; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .p-row-main { transition: none; } }

@@ -51,7 +51,7 @@ final class Tasks
     public function __construct(private \PDO $db) {}
     private function publicTask(array $row): array
     {
-        return ['id' => $row['id'], 'title' => $row['title'], 'priority' => $row['priority'], 'done' => (bool) $row['completed'], 'revision' => (int) $row['revision'], 'createdAt' => $row['created_at'], 'listId' => $row['list_id']];
+        return ['id' => $row['id'], 'title' => $row['title'], 'priority' => $row['priority'], 'done' => (bool) $row['completed'], 'revision' => (int) $row['revision'], 'createdAt' => $row['created_at'], 'listId' => $row['list_id'], 'position' => (int) $row['position']];
     }
     public function listCatalog(int $user): array
     {
@@ -126,7 +126,7 @@ final class Tasks
     }
     public function all(int $user): array
     {
-        $query = $this->db->prepare('SELECT id, title, priority, completed, revision, created_at, list_id FROM todo_tasks WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at ASC, id ASC');
+        $query = $this->db->prepare('SELECT id, title, priority, completed, revision, created_at, list_id, position FROM todo_tasks WHERE user_id = ? AND deleted_at IS NULL ORDER BY created_at ASC, id ASC');
         $query->execute([$user]);
         return array_map($this->publicTask(...), $query->fetchAll(\PDO::FETCH_ASSOC));
     }
@@ -143,7 +143,8 @@ final class Tasks
         $id = id($input['id'] ?? null);
         $values = [$user, $id, title($input['title'] ?? null), priority($input['priority'] ?? 'high'), $this->listId($user, $input['listId'] ?? null)];
         // Réutiliser le même identifiant après une coupure ne crée pas un doublon.
-        $sql = 'INSERT INTO todo_tasks (user_id, id, title, priority, list_id) VALUES (?, ?, ?, ?, ?) ';
+        $values[] = $this->nextPosition($user, $values[4], $values[3]);
+        $sql = 'INSERT INTO todo_tasks (user_id, id, title, priority, list_id, position) VALUES (?, ?, ?, ?, ?, ?) ';
         $sql .= $this->db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'ON CONFLICT(user_id, id) DO NOTHING' : 'ON DUPLICATE KEY UPDATE id = VALUES(id)';
         $this->db->prepare($sql)->execute($values);
         $row = $this->find($user, $id, true);
@@ -158,8 +159,10 @@ final class Tasks
         if (array_key_exists('listId', $input)) throw new TaskError('La liste d’une tâche est définie à sa création.', 422, 'invalid_input');
         $priority = array_key_exists('priority', $input) ? priority($input['priority']) : $previous['priority'];
         $completed = array_key_exists('done', $input) ? done($input['done']) : (bool) $previous['completed'];
-        $query = $this->db->prepare('UPDATE todo_tasks SET priority = ?, completed = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL');
-        $query->execute([$priority, (int) $completed, $user, $id, $version]);
+        $position = $priority !== $previous['priority'] || (!$completed && (bool) $previous['completed'])
+            ? $this->nextPosition($user, $previous['list_id'], $priority) : (int) $previous['position'];
+        $query = $this->db->prepare('UPDATE todo_tasks SET priority = ?, completed = ?, position = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL');
+        $query->execute([$priority, (int) $completed, $position, $user, $id, $version]);
         if ($query->rowCount() !== 1) throw new TaskError('Cette tâche a changé sur un autre appareil. La liste a été actualisée ; réessaie ton action.', 409, 'conflict');
         return $this->publicTask($this->find($user, $id));
     }
@@ -172,5 +175,60 @@ final class Tasks
         $query->execute([$user, $id, $version]);
         if ($query->rowCount() !== 1) throw new TaskError('Cette tâche a changé sur un autre appareil. Recharge les tâches avant de réessayer.', 409, 'conflict');
         return $this->publicTask($this->find($user, $id, true));
+    }
+    private function nextPosition(int $user, ?string $list, string $priority): int
+    {
+        $query = $this->db->prepare('SELECT COALESCE(MAX(position), 0) + 1 FROM todo_tasks WHERE user_id = ? AND (list_id = ? OR (list_id IS NULL AND ? IS NULL)) AND priority = ? AND completed = 0 AND deleted_at IS NULL');
+        $query->execute([$user, $list, $list, $priority]);
+        return (int) $query->fetchColumn();
+    }
+    public function reorder(int $user, array $input): array
+    {
+        // Le groupe complet et ses versions empêchent d’écraser un ordre plus récent.
+        if (!array_key_exists('listId', $input)) throw new TaskError('Choisis une liste à réorganiser.', 422, 'invalid_input');
+        $list = $this->listId($user, $input['listId']);
+        $priority = priority($input['priority'] ?? null);
+        $items = $input['tasks'] ?? null;
+        if (!is_array($items) || !array_is_list($items) || count($items) < 2 || count($items) > 2500) throw new TaskError('Le groupe de tâches est invalide.', 422, 'invalid_input');
+        $expected = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) throw new TaskError('Le groupe de tâches est invalide.', 422, 'invalid_input');
+            $id = id($item['id'] ?? null);
+            if (isset($expected[$id])) throw new TaskError('Une tâche apparaît plusieurs fois.', 422, 'invalid_input');
+            $expected[$id] = revision($item['revision'] ?? null);
+        }
+        $this->db->beginTransaction();
+        try {
+            $lock = $this->db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
+            $query = $this->db->prepare('SELECT * FROM todo_tasks WHERE user_id = ? AND (list_id = ? OR (list_id IS NULL AND ? IS NULL)) AND priority = ? AND completed = 0 AND deleted_at IS NULL ORDER BY id' . $lock);
+            $query->execute([$user, $list, $list, $priority]);
+            $rows = $query->fetchAll(\PDO::FETCH_ASSOC);
+            $conflict = new TaskError('Ces tâches ont changé sur un autre appareil. La liste a été actualisée ; réessaie le déplacement.', 409, 'conflict');
+            if (count($rows) !== count($expected)) throw $conflict;
+            $byId = [];
+            foreach ($rows as $row) {
+                if (($expected[$row['id']] ?? null) !== (int) $row['revision']) throw $conflict;
+                $byId[$row['id']] = $row;
+            }
+            $update = $this->db->prepare('UPDATE todo_tasks SET position = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL');
+            $result = [];
+            $position = 0;
+            foreach ($expected as $id => $version) {
+                $row = $byId[$id];
+                $position++;
+                if ((int) $row['position'] !== $position) {
+                    $update->execute([$position, $user, $id, $version]);
+                    if ($update->rowCount() !== 1) throw $conflict;
+                    $row['position'] = $position;
+                    $row['revision'] = $version + 1;
+                }
+                $result[] = $this->publicTask($row);
+            }
+            $this->db->commit();
+            return $result;
+        } catch (\Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
     }
 }

@@ -20,8 +20,8 @@
   <link rel="stylesheet" href="../../assets/auth/session.css?v=20261113-alignment-1">
   <script defer src="../../assets/auth/session.js?v=20261102-remember-1"></script>
   <link rel="preload" href="assets/instrument-serif.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=20261124-titre-editable-2">
-  <script type="module" src="app.mjs?v=20261124-titre-editable-2"></script>
+  <link rel="stylesheet" href="styles.css?v=20261202-ordre-3">
+  <script type="module" src="app.mjs?v=20261202-ordre-3"></script>
 </head>
 <body class="plateaux-page">
   <div id="plateaux" class="p-app">
@@ -90,6 +90,8 @@
         <div data-form-feedback></div>
 
         <ul class="p-tasks" data-tasks aria-label="Tâches à faire"></ul>
+        <p class="p-reorder-hint" id="p-reorder-hint" hidden>Maintiens une ligne pour déplacer la tâche dans sa priorité. Au clavier : Espace, puis les flèches.</p>
+        <p class="p-sr-only" data-reorder-status role="status" aria-live="polite"></p>
         <p class="p-empty" data-open-empty hidden>Aucune tâche à faire</p>
         <details class="p-done">
           <summary>Terminées <span data-done-count>0</span></summary>
@@ -102,11 +104,13 @@
     <template data-row-template>
       <li class="p-row">
         <div class="p-row-main">
-          <label class="p-check">
+          <div class="p-check">
+            <label class="p-toggle">
             <input type="checkbox">
             <span class="p-check-face" aria-hidden="true"><svg viewBox="0 0 24 24"><use href="assets/icons.svg#check"></use></svg></span>
-            <span class="p-label"><span data-task-title></span><small class="p-origin" hidden></small></span>
-          </label>
+            </label>
+            <span class="p-label"><button type="button" class="p-task-text" data-reorder disabled><span data-task-title></span></button><small class="p-origin" hidden></small></span>
+          </div>
           <button type="button" class="p-priority-picker" data-actions aria-expanded="false"></button>
         </div>
       </li>

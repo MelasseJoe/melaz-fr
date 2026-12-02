@@ -1,7 +1,8 @@
 import {
-  priorities, names, icons, cleanTitle, taskFromReply, listFromReply,
+  priorities, names, icons, cleanTitle, taskFromReply, tasksFromReply, listFromReply,
   notebookFromReply, tasksInList, defaultList, allLists, byPriority, newId,
-} from './core.mjs?v=20261124-renommer-1';
+} from './core.mjs?v=20261202-ordre-1';
+import {installTaskReorder} from './reorder.mjs?v=20261202-ordre-3';
 
 const app = document.getElementById('plateaux');
 const find = selector => app.querySelector(selector);
@@ -37,6 +38,7 @@ let activeList = null, lastList = defaultList.id, editorId = null;
 let ready = false, busy = false, refreshing = false, refreshQueued = false;
 let epoch = 0, lastRefresh = 0, pendingTask = null, pendingList = null;
 let renameBase = null;
+let sorting = false;
 
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons.svg#${name}"></use></svg>`;
 const setText = (element, value) => {
@@ -108,6 +110,7 @@ function closeRename() {
 }
 
 function selectList(id) {
+  taskReorder.cancel();
   if (id !== null && id !== allLists && !lists.some(list => list.id === id)) return;
   const previous = activeList;
   activeList = id;
@@ -187,6 +190,7 @@ function attachEditor(row, task) {
   row.append(editor);
 }
 function renderRows(listTasks) {
+  const counts = new Map(priorities.map(priority => [priority, listTasks.filter(task => !task.done && task.priority === priority).length]));
   const rows = new Map([...listPage.querySelectorAll('.p-row')].map(row => [row.dataset.task, row]));
   const visible = new Map(listTasks.map(task => [task.id, task]));
   // Retirer d’abord les lignes déplacées ou supprimées pour laisser les voisines en place.
@@ -204,11 +208,21 @@ function renderRows(listTasks) {
     const row = rows.get(task.id) ?? rowTemplate.content.firstElementChild.cloneNode(true);
     row.dataset.task = task.id;
     row.dataset.priority = task.priority;
+    row.dataset.done = String(task.done);
+    const movable = !task.done && activeList !== allLists && counts.get(task.priority) > 1;
+    row.dataset.reorderable = String(movable);
+    const reorderButton = row.querySelector('[data-reorder]');
+    reorderButton.disabled = busy;
+    if (movable) reorderButton.setAttribute('aria-pressed', 'false');
+    else reorderButton.removeAttribute('aria-pressed');
+    if (movable) reorderButton.setAttribute('aria-describedby', 'p-reorder-hint');
+    else reorderButton.removeAttribute('aria-describedby');
     setText(row.querySelector('[data-task-title]'), task.title);
     const origin = row.querySelector('.p-origin');
     origin.hidden = activeList !== allLists;
     if (!origin.hidden) setText(origin, listName(task.listId));
     const check = row.querySelector('input[type=checkbox]');
+    check.setAttribute('aria-label', (task.done ? 'Rétablir' : 'Terminer') + ' « ' + task.title + ' »');
     if (check.checked !== task.done) check.checked = task.done;
     const action = row.querySelector('[data-actions]');
     action.setAttribute('aria-label', names[task.priority] + ', actions de « ' + task.title + ' »');
@@ -258,6 +272,7 @@ function sync() {
     find('[data-open-empty]').hidden = open > 0;
     find('[data-done-empty]').hidden = done > 0;
     renderRows(visible);
+    find('#p-reorder-hint').hidden = activeList === allLists || !openRows.querySelector('[data-reorderable=true]');
   }
   newList.disabled = newTask.disabled = back.disabled = renameButton.disabled = busy || !ready;
   renameSave.disabled = busy || !ready;
@@ -302,13 +317,13 @@ async function request(action, body) {
   return data;
 }
 function flushRefresh() {
-  if (refreshQueued && !busy && !refreshing) {
+  if (refreshQueued && !busy && !refreshing && !sorting) {
     refreshQueued = false;
     void refresh();
   }
 }
 async function refresh(announce = false) {
-  if (busy || refreshing) { refreshQueued = true; return; }
+  if (busy || refreshing || sorting) { refreshQueued = true; return; }
   refreshing = true;
   retryButton.disabled = true;
   const generation = epoch;
@@ -345,13 +360,21 @@ function saveError(error) {
   feedback(error.message, true, !error.status || error.status >= 500);
 }
 async function mutate(action, input) {
-  if (busy || !ready) return null;
+  if (busy || sorting || !ready) return null;
   const original = tasks;
   startSaving();
   if (action === 'create' && !tasks.some(task => task.id === input.id)) {
-    tasks = [...tasks, {...input, done:false, revision:1, createdAt:new Date().toISOString().slice(0, 19).replace('T', ' ')}];
+    const position = Math.max(0, ...tasks.filter(task => !task.done && task.listId === input.listId && task.priority === input.priority).map(task => task.position ?? 0)) + 1;
+    tasks = [...tasks, {...input, position, done:false, revision:1, createdAt:new Date().toISOString().slice(0, 19).replace('T', ' ')}];
   }
-  if (action === 'update') tasks = tasks.map(task => task.id === input.id ? {...task, ...input} : task);
+  if (action === 'update') tasks = tasks.map(task => {
+    if (task.id !== input.id) return task;
+    const updated = {...task, ...input};
+    if (updated.priority !== task.priority || (task.done && !updated.done)) {
+      updated.position = Math.max(0, ...tasks.filter(other => !other.done && other.listId === task.listId && other.priority === updated.priority).map(other => other.position ?? 0)) + 1;
+    }
+    return updated;
+  });
   if (action === 'delete') tasks = tasks.filter(task => task.id !== input.id);
   sync();
   try {
@@ -370,6 +393,45 @@ async function mutate(action, input) {
     return null;
   } finally {
     stopSaving();
+  }
+}
+
+const taskReorder = installTaskReorder({
+  container:openRows,
+  canStart:() => ready && !busy && !refreshing && activeList !== null && activeList !== allLists && editorId === null && taskForm.hidden && renameForm.hidden,
+  onActive:active => { sorting = active; if (!active) queueMicrotask(flushRefresh); },
+  onCommit:(ids, moved) => { void saveOrder(ids, moved); },
+  announce:text => setText(find('[data-reorder-status]'), text),
+});
+
+async function saveOrder(ids, moved) {
+  if (busy || !ready) return;
+  const original = tasks;
+  const group = ids.map(id => tasks.find(task => task.id === id));
+  if (group.some(task => !task)) return;
+  const input = {listId:group[0].listId, priority:group[0].priority, tasks:group.map(({id, revision}) => ({id, revision}))};
+  const positions = new Map(ids.map((id, i) => [id, i + 1]));
+  startSaving();
+  tasks = tasks.map(task => positions.has(task.id) ? {...task, position:positions.get(task.id)} : task);
+  sync();
+  try {
+    const saved = tasksFromReply(await request('reorder', input));
+    if (saved.length !== ids.length || saved.some(task => !positions.has(task.id) || task.done || task.listId !== input.listId || task.priority !== input.priority)) throw new Error('L’ordre renvoyé est invalide. Recharge tes tâches.');
+    const updated = new Map(saved.map(task => [task.id, task]));
+    tasks = tasks.map(task => updated.get(task.id) ?? task);
+    channel?.postMessage('changed');
+    feedback('Ordre des tâches enregistré.');
+  } catch (error) {
+    tasks = original;
+    if (!error.status || error.status === 409 || error.status >= 500) {
+      try { applyNotebook(await request('list')); } catch { /* L’ordre précédent est restauré. */ }
+    }
+    saveError(error);
+  } finally {
+    busy = false;
+    taskReorder.animate(sync);
+    if (moved.keyboard) openRows.querySelector(`[data-task="${moved.id}"] [data-reorder]`)?.focus({preventScroll:true});
+    flushRefresh();
   }
 }
 
@@ -508,6 +570,12 @@ listPage.addEventListener('click', event => {
     event.preventDefault();
     return;
   }
+  // Un appui bref sur le titre conserve l’action de l’ancien label.
+  const text = event.target.closest('[data-reorder]');
+  if (text) {
+    text.closest('.p-row').querySelector('input[type=checkbox]').click();
+    return;
+  }
   const action = event.target.closest('[data-actions]');
   if (!action || busy) return;
   const id = action.closest('.p-row').dataset.task;
@@ -527,7 +595,7 @@ listPage.addEventListener('change', async event => {
   const row = check.closest('.p-row');
   const task = tasks.find(task => task.id === row.dataset.task);
   if (!task) return;
-  if (busy) {
+  if (busy || sorting) {
     check.checked = task.done;
     return;
   }

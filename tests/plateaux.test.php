@@ -8,6 +8,7 @@ $db->exec('CREATE TABLE todo_tasks (user_id INTEGER, id TEXT, title TEXT, priori
 $db->exec("INSERT INTO todo_tasks (user_id, id, title, priority, completed, revision) VALUES (3, 'dddddddddddddddddddddddddddddddd', 'Ancienne tâche', 'low', 1, 5)");
 $db->exec('CREATE TABLE todo_lists (user_id INTEGER, id TEXT, name TEXT COLLATE NOCASE, created_at TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(user_id,id), UNIQUE(user_id,name))');
 $db->exec('ALTER TABLE todo_tasks ADD COLUMN list_id TEXT DEFAULT NULL');
+$db->exec('ALTER TABLE todo_tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0');
 $repo = new Plateaux\Tasks($db);
 $legacy = $repo->all(3)[0];
 check($legacy['listId'] === null && $legacy['priority'] === 'low' && $legacy['done'] && $legacy['revision'] === 5, 'une ancienne tâche reste dans Rappels avec son état, sa version et sa priorité');
@@ -67,3 +68,35 @@ check($repo->listCatalog(1)['defaultListName'] === 'À faire' && count($repo->li
 rejects(fn()=>$repo->renameList(1,['id'=>'rappels','previousName'=>'À faire','name'=>'Bureau']),409,'nom en double refusé pour la liste par défaut');
 check($repo->all(1)[0]['listId'] === null && in_array($updated,$repo->all(1),true),'le renommage conserve les rattachements et le contenu des tâches');
 echo "Tests Plateaux terminés.\n";
+
+// Ordre persistant et contrôle du groupe complet, y compris après un changement concurrent.
+$orderList = $repo->createList(9, ['id'=>str_repeat('9',32),'name'=>'Tri']);
+$orderedTasks = [];
+foreach (['1','2','3'] as $digit) $orderedTasks[] = $repo->create(9, ['id'=>str_repeat($digit,32),'title'=>'Tâche '.$digit,'priority'=>'normal','listId'=>$orderList['id']]);
+$orderInput = ['listId'=>$orderList['id'],'priority'=>'normal','tasks'=>array_map(fn($task)=>['id'=>$task['id'],'revision'=>$task['revision']], array_reverse($orderedTasks))];
+$reordered = $repo->reorder(9, $orderInput);
+check(array_column($reordered,'id') === array_reverse(array_column($orderedTasks,'id')) && array_column($reordered,'position') === [1,2,3], 'le nouvel ordre est enregistré');
+$readOrder = $repo->all(9);
+usort($readOrder, fn($a,$b)=>$a['position'] <=> $b['position']);
+check(array_column($readOrder,'id') === array_column($reordered,'id'), 'l’ordre est retrouvé après une nouvelle lecture');
+rejects(fn()=>$repo->reorder(9,$orderInput),409,'un ancien ordre ne remplace pas un déplacement plus récent');
+$orderInput['tasks'] = array_map(fn($task)=>['id'=>$task['id'],'revision'=>$task['revision']], $reordered);
+check($repo->reorder(9,$orderInput) === $reordered,'répéter l’ordre courant ne modifie pas les versions');
+rejects(fn()=>$repo->reorder(8,$orderInput),404,'réorganiser une liste d’un autre compte est refusé');
+$beforeInvalid = $repo->all(9);
+rejects(fn()=>$repo->reorder(9,array_replace($orderInput,['priority'=>'high'])),409,'déplacement entre priorités refusé');
+rejects(fn()=>$repo->reorder(9,array_replace($orderInput,['listId'=>null])),409,'déplacement entre listes refusé');
+rejects(fn()=>$repo->reorder(9,array_replace($orderInput,['tasks'=>array_slice($orderInput['tasks'],0,2)])),409,'groupe incomplet refusé');
+rejects(fn()=>$repo->reorder(9,array_replace($orderInput,['tasks'=>[$orderInput['tasks'][0],$orderInput['tasks'][0]]])),422,'doublons refusés');
+check($repo->all(9) === $beforeInvalid,'un ordre invalide ne modifie aucune tâche');
+$fourth = $repo->create(9,['id'=>str_repeat('4',32),'title'=>'Nouvelle tâche','priority'=>'normal','listId'=>$orderList['id']]);
+check($fourth['position'] === 4,'une nouvelle tâche arrive en fin de groupe');
+rejects(fn()=>$repo->reorder(9,$orderInput),409,'un ajout concurrent empêche d’écraser le groupe');
+$checkedOrder = $repo->update(9,['id'=>$reordered[0]['id'],'revision'=>$reordered[0]['revision'],'done'=>true]);
+$withDone = ['listId'=>$orderList['id'],'priority'=>'normal','tasks'=>array_map(fn($task)=>['id'=>$task['id'],'revision'=>$task['revision']], $repo->all(9))];
+rejects(fn()=>$repo->reorder(9,$withDone),409,'une tâche terminée ne peut pas être réorganisée');
+$restoredOrder = $repo->update(9,['id'=>$checkedOrder['id'],'revision'=>$checkedOrder['revision'],'done'=>false]);
+check($restoredOrder['position'] === 5,'une tâche rétablie arrive en fin de groupe');
+$otherPriority = $repo->update(9,['id'=>$restoredOrder['id'],'revision'=>$restoredOrder['revision'],'priority'=>'low']);
+check($otherPriority['priority'] === 'low' && $otherPriority['listId'] === $orderList['id'] && $otherPriority['position'] === 1,'changer la priorité ajoute en fin du nouveau groupe sans changer de liste');
+echo "Tests de l’ordre des tâches terminés.\n";

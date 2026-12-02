@@ -42,3 +42,11 @@ test('identifiants d’ajout uniques et aptes aux nouvelles tentatives',()=>{
  const ids=Array.from({length:100},()=>newId());
  assert.equal(new Set(ids).size,100); ids.forEach(id=>assert.match(id,/^[a-f0-9]{32}$/));
 });
+
+test('l’ordre manuel reste dans chaque priorité et ne modifie pas les données reçues', () => {
+ const task = {id:'a'.repeat(32), title:'Tâche', priority:'normal', done:false, revision:1, createdAt:'2026-12-02 10:00:00', listId:null};
+ const input = [{...task, id:'b'.repeat(32), position:2}, {...task, position:1}, {...task, id:'c'.repeat(32), priority:'high', position:10}];
+ assert.deepEqual(byPriority(tasksFromReply({tasks:input})).map(row => row.id[0]), ['c','a','b']);
+ assert.deepEqual(input.map(row => row.id[0]), ['b','a','c']);
+ for (const position of [-1, 1.5, '2', null, Number.MAX_SAFE_INTEGER + 1]) assert.throws(() => taskFromReply({...task, position}));
+});

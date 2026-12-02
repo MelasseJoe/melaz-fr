@@ -12,6 +12,7 @@ export function cleanTitle(value) {
 export function taskFromReply(task) {
   if (!task || !/^[a-f0-9]{32}$/.test(task.id) || !priorities.includes(task.priority) || typeof task.done !== 'boolean' || !Number.isSafeInteger(task.revision) || task.revision < 1 || typeof task.createdAt !== 'string') throw new Error('Les tâches n’ont pas pu être lues. Réessaie dans un instant.');
   const listId = task.listId ?? null;
+  if (task.position !== undefined && (!Number.isSafeInteger(task.position) || task.position < 0)) throw new Error('L’ordre des tâches est invalide. Recharge tes tâches.');
   if (listId !== null && (typeof listId !== 'string' || !/^[a-f0-9]{32}$/.test(listId))) throw new Error('La liste de cette tâche est invalide.');
   return {...task, listId, title:cleanTitle(task.title)};
 }
@@ -21,7 +22,7 @@ export function tasksFromReply(reply) {
   if (new Set(tasks.map(task => task.id)).size !== tasks.length) throw new Error('La liste reçue est incohérente. Recharge tes tâches.');
   return ordered(tasks);
 }
-export function ordered(tasks) { return [...tasks].sort((a,b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)); }
+export function ordered(tasks) { return [...tasks].sort((a,b) => (a.position ?? 0) - (b.position ?? 0) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)); }
 export function byPriority(tasks) {
   return ordered(tasks).sort((a, b) => priorities.indexOf(a.priority) - priorities.indexOf(b.priority));
 }
