@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
-require __DIR__ . '/../projets/bibliotheque/lib.php';
+require __DIR__ . '/../hub-projet/projets/bibliotheque/lib.php';
 use Bibliotheque\LibraryError;
 function check(bool $ok, string $label): void { if (!$ok) throw new RuntimeException('FAIL: ' . $label); echo 'PASS: ' . $label . "\n"; }
 function rejects(callable $call, int $status, string $label): void { try { $call(); } catch (LibraryError $e) { check($e->status === $status, $label); return; } throw new RuntimeException('FAIL: ' . $label); }
 $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-$db->exec('CREATE TABLE library_books (user_id INTEGER, id TEXT, title TEXT, author TEXT, finished_on TEXT, note TEXT, work_key TEXT, edition_key TEXT, cover_id INTEGER, revision INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT DEFAULT NULL, PRIMARY KEY(user_id,id))');
+$db->exec('CREATE TABLE library_books (user_id INTEGER, id TEXT, title TEXT, author TEXT, finished_on TEXT, note TEXT, rating NUMERIC DEFAULT NULL, work_key TEXT, edition_key TEXT, cover_id INTEGER, revision INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT DEFAULT NULL, PRIMARY KEY(user_id,id))');
 $repo = new Bibliotheque\Books($db);
 $input = ['id' => str_repeat('a',32), 'title' => 'L’Étranger', 'author' => 'Albert Camus', 'date' => '2025-02-28', 'note' => 'Une lecture.', 'workKey' => '/works/OL14933414W', 'editionKey' => '/books/OL12345M', 'coverId' => 12345, 'user_id' => 2];
 $book = $repo->create(1,$input);
@@ -43,6 +43,21 @@ rejects(fn()=>$repo->create(1,array_merge($input,['author'=>"\xff"])),422,'UTF-8
 check(Bibliotheque\text(str_repeat('é',200),200,'Titre') === str_repeat('é',200),'limite mesurée en caractères Unicode');
 check(Bibliotheque\date('2024-02-29','2026-11-04') === '2024-02-29','date bissextile valide acceptée');
 foreach (['2025-02-29','2026-04-31','1899-12-31','2026-11-05','2026-1-01'] as $date) rejects(fn()=>Bibliotheque\date($date,'2026-11-04'),422,'date invalide refusée : '.$date);
+// Notes : valeurs exactes, persistance, compatibilité des anciennes fiches.
+foreach ([0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5] as $score) check(Bibliotheque\rating($score) === (float) $score, 'note acceptée : ' . $score);
+foreach ([0, 0.25, 5.5, 3.25, '3.5', true, [], INF, NAN] as $invalid) rejects(fn()=>Bibliotheque\rating($invalid), 422, 'note hors barème refusée');
+check($book['rating'] === null, 'ancienne fiche sans note conservée non notée');
+$ratedInput = array_merge($input, ['id'=>str_repeat('c',32), 'rating'=>0.5]);
+$rated = $repo->create(1, $ratedInput);
+check($rated['rating'] === 0.5, 'note minimale de 0,5 enregistrée à la création');
+$rated = $repo->update(1, ['id'=>$rated['id'],'revision'=>1,'date'=>$rated['date'],'rating'=>4.5]);
+check($rated['rating'] === 4.5 && $rated['note'] === $input['note'], 'note modifiée et ancien texte préservé');
+$rated = $repo->update(1, ['id'=>$rated['id'],'revision'=>2,'date'=>$rated['date']]);
+check($rated['rating'] === 4.5, 'ancienne requête sans rating conserve la note');
+$rated = $repo->update(1, ['id'=>$rated['id'],'revision'=>3,'date'=>$rated['date'],'rating'=>null]);
+check($rated['rating'] === null, 'note effaçable sans supprimer le livre');
+rejects(fn()=>$repo->create(1, array_merge($ratedInput,['rating'=>2.25])),422,'note invalide refusée à la création');
+rejects(fn()=>$repo->update(1, ['id'=>$rated['id'],'revision'=>4,'date'=>$rated['date'],'rating'=>6]),422,'note invalide refusée à la modification');
 $raw = ['docs'=>[['key'=>'OL1W','title'=>'Original','author_name'=>['Autrice'],'cover_i'=>22,'editions'=>['docs'=>[['key'=>'/books/OL2M','title'=>'Édition française','cover_i'=>33]]]],['key'=>'/works/OL1W','title'=>'Doublon'],['key'=>'http://evil/','title'=>'Invalide'],['key'=>'/works/OL3W','title'=>'Sans couverture','author_name'=>[],'cover_i'=>-1]]];
 $found = Bibliotheque\normalizeSearch($raw);
 check(count($found) === 2 && $found[0]['workKey'] === '/works/OL1W' && $found[0]['title'] === 'Édition française' && $found[0]['coverId'] === 33,'édition sélectionnée, couverture correspondante et résultats dédoublonnés');

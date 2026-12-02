@@ -1,3 +1,5 @@
+import {dateField, wireDatePicker} from './date-picker.mjs?v=20261203-mobile-actions-1';
+import {ratingField, wireRating, ratingBookmarks, validRating} from './rating.mjs?v=20261203-mobile-actions-1';
 import {escapeHTML as e, coverURL, bookRows, dateLabel, parisToday, validDate, makeId, fallbackColors, editionLanguageGroup} from './core.mjs?v=20261112-editions-2';
 
 const root = document.getElementById('bibliotheque');
@@ -184,7 +186,10 @@ function galleryRows() {
       time.className = 'cl-date';
       time.dateTime = book.date;
       time.textContent = date;
-      captions.append(time);
+      const caption = document.createElement('div');
+      caption.append(time);
+      if (validRating(book.rating)) caption.insertAdjacentHTML('beforeend', ratingBookmarks(book.rating));
+      captions.append(caption);
     }
     shelves.append(group);
   }
@@ -227,43 +232,72 @@ gallery.addEventListener('click', event => {
   moveCover(snapshot, destination, 270);
 });
 function formStatus(message, alert = false) { const target = content.querySelector('.cl-form-status'); if (target) { target.textContent = message; target.setAttribute('role', alert ? 'alert' : 'status'); } }
-function fieldValues() { return {date:content.querySelector('[name="date"]').value,note:content.querySelector('[name="note"]').value.trim()}; }
+function fieldValues() { return {date:content.querySelector('[name="date"]').value,rating:content.querySelector('[name="rating"]').value === '' ? null : Number(content.querySelector('[name="rating"]').value)}; }
 function validateFields(form) { if (!form.reportValidity()) return false; if (!validDate(form.elements.date.value, today)) { formStatus('Choisis une date de fin existante, au plus tard aujourd’hui.', true); return false; } return true; }
-function lockForm(form, locked) { busy = locked; form.querySelectorAll('button').forEach(b => b.disabled = locked); form.querySelectorAll('input,textarea').forEach(f => f.readOnly = locked); addButton.disabled = locked || !ready; content.querySelector('.cl-back')?.toggleAttribute('disabled', locked); }
-function noteFields(book) { return `<label class="cl-label">Terminé le<input class="cl-input" type="date" name="date" value="${e(book.date)}" min="1900-01-01" max="${today}" required></label><label class="cl-label">Ce que j’en garde<textarea class="cl-input" name="note" maxlength="2000" placeholder="Une idée, une émotion, une phrase…">${e(book.note)}</textarea></label>`; }
+function lockForm(form, locked) { busy = locked; form.querySelectorAll('button').forEach(b => b.disabled = locked); form.querySelectorAll('input').forEach(f => f.readOnly = locked); form.querySelectorAll('input[type="radio"],select').forEach(f => f.disabled = locked); addButton.disabled = locked || !ready; content.querySelector('.cl-back')?.toggleAttribute('disabled', locked); }
+function readingFields(book) { return dateField(book.date) + ratingField(book.rating); }
 function renderDetail() {
   const book = books.find(b => b.id === selectedId); if (!book) { view = 'gallery'; renderGallery(); return; }
   const shown = {...book, ...pendingEdition, ...detailDraft};
   const reference = shown.editionKey || shown.workKey;
   const link = /^\/(?:works\/OL\d+W|books\/OL\d+M)$/.test(reference || '') ? `https://openlibrary.org${reference}` : null;
-  content.innerHTML = `${backMarkup()}<div class="cl-detail"><div class="cl-display" role="img" aria-label="Couverture de ${e(shown.title)}">${bookCover(shown, 'L')}</div><section class="cl-details"><h1>${e(shown.title)}</h1><p class="cl-by">${e(book.author)}</p><form>${book.workKey ? '<button class="cl-quiet cl-pick-edition" type="button">Changer d’édition</button>' : ''}${noteFields(shown)}<div class="cl-actions"><button type="submit" class="cl-primary">Enregistrer</button><button class="cl-quiet cl-remove" type="button">Retirer le livre</button></div><p class="cl-form-status" role="status"></p></form>${link ? `<a class="cl-source" href="${link}" target="_blank" rel="noopener noreferrer">${shown.editionKey ? 'Voir cette édition sur Open Library' : 'Voir le livre sur Open Library'}</a>` : ''}</section></div>`;
+  content.innerHTML = `${backMarkup()}<article class="cl-book-detail"><header class="cl-detail-heading"><h1>${e(shown.title)}</h1><p class="cl-by">${e(book.author)}</p></header><div class="cl-detail"><div class="cl-display" role="img" aria-label="Couverture de ${e(shown.title)}">${bookCover(shown, 'L')}</div><section class="cl-details"><form>${readingFields(shown)}${book.workKey ? '<div class="cl-detail-edition"><button class="cl-quiet cl-pick-edition" type="button">Changer d’édition</button></div>' : ''}<p class="cl-form-status" role="status"></p></form></section></div><footer class="cl-detail-footer">${link ? `<a class="cl-source" href="${link}" target="_blank" rel="noopener noreferrer">${shown.editionKey ? 'Voir cette édition sur Open Library' : 'Voir le livre sur Open Library'}</a>` : ''}<button class="cl-quiet cl-remove" type="button">Retirer le livre</button></footer></article>`;
+
+  wireRating(content.querySelector('form'));
+  wireDatePicker(content.querySelector('form'), today);
   content.querySelector('.cl-pick-edition')?.addEventListener('click', () => {
     detailDraft = fieldValues();
     openEditionPicker(shown, edition => {
       pendingEdition = edition;
       render();
-      formStatus('Édition sélectionnée. Enregistre la fiche pour la conserver.');
+      content.querySelector('form').requestSubmit();
       content.querySelector('.cl-pick-edition').focus({preventScroll:true});
     });
   });
-  content.querySelector('form').onsubmit = async event => {
-    event.preventDefault(); const form = event.currentTarget;
-    if (busy || !validateFields(form)) return;
-    const input = {id:book.id,revision:book.revision,...fieldValues()};
-    if (pendingEdition) Object.assign(input, {editionKey:pendingEdition.editionKey, coverId:pendingEdition.coverId, title:pendingEdition.title});
-    lockForm(form, true); formStatus('');
+  const form = content.querySelector('form');
+  let saving = false, pending = false;
+  async function saveChanges() {
+    if (!validateFields(form)) return;
+    pending = true;
+    if (saving) return;
+    saving = true;
+    busy = true;
+    form.setAttribute('aria-busy', 'true');
+    if (form.querySelector('.cl-form-status').textContent) formStatus('');
     try {
-      const reply = await request('update', input);
-      updateBook(reply.book);
-      Object.assign(book, reply.book);
-      pendingEdition = null;
-      detailDraft = null;
-      formStatus('Modifications enregistrées.');
+      while (pending) {
+        pending = false;
+        if (!validateFields(form)) break;
+        const input = {id:book.id, revision:book.revision, ...fieldValues()};
+        if (pendingEdition) Object.assign(input, {editionKey:pendingEdition.editionKey, coverId:pendingEdition.coverId, title:pendingEdition.title});
+        const reply = await request('update', input);
+        updateBook(reply.book);
+        Object.assign(book, reply.book);
+        pendingEdition = null;
+        detailDraft = null;
+      }
+    } catch (error) {
+      pending = false;
+      formStatus(error.message, true);
+      if (error.code === 'conflict') addReloadAction(form);
+      else {
+        const retry = document.createElement('button');
+        retry.type = 'button'; retry.className = 'cl-quiet'; retry.textContent = 'Réessayer';
+        retry.addEventListener('click', () => saveChanges());
+        form.querySelector('.cl-form-status').append(' ', retry);
+      }
+    } finally {
+      saving = false;
+      busy = false;
+      form.setAttribute('aria-busy', 'false');
     }
-    catch (error) { formStatus(error.message, true); if (error.code === 'conflict') addReloadAction(form); }
-    finally { lockForm(form, false); }
-  };
+  }
+  form.addEventListener('change', event => {
+    if (['date', 'ratingChoice'].includes(event.target.name)) saveChanges();
+  });
+  form.onsubmit = event => { event.preventDefault(); saveChanges(); };
   content.querySelector('.cl-remove').onclick = () => {
+    if (busy) return;
     dialog.querySelector('#remove-description').textContent = `« ${book.title} » sera retiré de ta collection. Tu pourras annuler juste après.`;
     dialog.querySelector('.cl-dialog-error').textContent = ''; dialog.showModal();
   };
@@ -297,7 +331,7 @@ function showResults(searched = false) {
   wireImages(target);
 }
 function chooseBook(book) {
-  draft = {...book,id:makeId(),date:today,note:''};
+  draft = {...book,id:makeId(),date:today,rating:null};
   setView('add');
   if (draft.workKey) pickDraftEdition();
 }
@@ -311,8 +345,10 @@ function pickDraftEdition() {
   });
 }
 function renderAdd() {
-  content.innerHTML = `${backMarkup('Rechercher un autre livre')}<div class="cl-form-wrap"><div class="cl-display" role="img" aria-label="Couverture du livre à ajouter">${bookCover({...draft,title:draft.title || 'Le titre de ton livre',author:draft.author || 'Son auteur'},'L')}</div><section><h1>Un livre de plus.</h1><form><label class="cl-label">Titre du livre<input class="cl-input" name="title" type="text" maxlength="200" value="${e(draft.title)}" required></label><label class="cl-label">Auteur ou autrice<input class="cl-input" name="author" type="text" maxlength="200" value="${e(draft.author)}" required></label>${draft.workKey ? '<button class="cl-quiet cl-pick-edition" type="button">Choisir l’édition</button>' : ''}${noteFields(draft)}<button class="cl-primary" type="submit">Ajouter à ma bibliothèque</button><p class="cl-form-status" role="status"></p></form></section></div>`;
+  content.innerHTML = `${backMarkup('Rechercher un autre livre')}<div class="cl-form-wrap"><div class="cl-display" role="img" aria-label="Couverture du livre à ajouter">${bookCover({...draft,title:draft.title || 'Le titre de ton livre',author:draft.author || 'Son auteur'},'L')}</div><section><h1>Un livre de plus.</h1><form><label class="cl-label">Titre du livre<input class="cl-input" name="title" type="text" maxlength="200" value="${e(draft.title)}" required></label><label class="cl-label">Auteur ou autrice<input class="cl-input" name="author" type="text" maxlength="200" value="${e(draft.author)}" required></label>${draft.workKey ? '<button class="cl-quiet cl-pick-edition" type="button">Choisir l’édition</button>' : ''}${readingFields(draft)}<button class="cl-primary" type="submit">Ajouter à ma bibliothèque</button><p class="cl-form-status" role="status"></p></form></section></div>`;
   const form = content.querySelector('form');
+  wireRating(form);
+  wireDatePicker(form, today);
   content.querySelector('.cl-pick-edition')?.addEventListener('click', pickDraftEdition);
   form.elements.title.oninput = event => { content.querySelector('.cl-fallback-title').textContent = event.target.value || 'Le titre de ton livre'; };
   form.elements.author.oninput = event => { content.querySelector('.cl-fallback-author').textContent = event.target.value || 'Son auteur'; };

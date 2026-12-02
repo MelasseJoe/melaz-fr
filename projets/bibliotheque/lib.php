@@ -44,12 +44,20 @@ function coverId(mixed $value): ?int
     return $value;
 }
 
+function rating(mixed $value): ?float
+{
+    if ($value === null) return null;
+    if ((!is_int($value) && !is_float($value)) || !is_finite((float) $value) || $value < 0.5 || $value > 5 || floor($value * 2) !== $value * 2.0) throw new LibraryError('Choisis une note de 0,5 à 5 par pas de 0,5.', 422, 'invalid_input');
+    return (float) $value;
+}
+
 final class Books
 {
     public function __construct(private \PDO $db) {}
     private function publicBook(array $row): array
     {
-        return ['id' => $row['id'], 'title' => $row['title'], 'author' => $row['author'], 'date' => $row['finished_on'], 'note' => $row['note'], 'workKey' => $row['work_key'], 'editionKey' => $row['edition_key'], 'coverId' => $row['cover_id'] === null ? null : (int) $row['cover_id'], 'revision' => (int) $row['revision']];
+        if (!array_key_exists('rating', $row)) throw new LibraryError('La notation nécessite la mise à jour de la base. Importe projets/bibliotheque/upgrade-rating.sql.', 503, 'setup_required');
+        return ['id' => $row['id'], 'title' => $row['title'], 'author' => $row['author'], 'date' => $row['finished_on'], 'note' => $row['note'], 'rating' => $row['rating'] === null ? null : (float) $row['rating'], 'workKey' => $row['work_key'], 'editionKey' => $row['edition_key'], 'coverId' => $row['cover_id'] === null ? null : (int) $row['cover_id'], 'revision' => (int) $row['revision']];
     }
     public function all(int $user): array
     {
@@ -66,9 +74,9 @@ final class Books
     public function create(int $user, array $input): array
     {
         $id = id($input['id'] ?? null);
-        $values = [$user, $id, text($input['title'] ?? null, 200, 'Le titre'), text($input['author'] ?? null, 200, 'Le nom de l’auteur'), date($input['date'] ?? null), text($input['note'] ?? '', 2000, 'Le souvenir', false), key($input['workKey'] ?? null, 'work'), key($input['editionKey'] ?? null, 'edition'), coverId($input['coverId'] ?? null)];
+        $values = [$user, $id, text($input['title'] ?? null, 200, 'Le titre'), text($input['author'] ?? null, 200, 'Le nom de l’auteur'), date($input['date'] ?? null), text($input['note'] ?? '', 2000, 'Le souvenir', false), key($input['workKey'] ?? null, 'work'), key($input['editionKey'] ?? null, 'edition'), coverId($input['coverId'] ?? null), rating($input['rating'] ?? null)];
         // Une nouvelle tentative réseau utilise le même identifiant et ne crée pas de doublon.
-        $sql = 'INSERT INTO library_books (user_id,id,title,author,finished_on,note,work_key,edition_key,cover_id) VALUES (?,?,?,?,?,?,?,?,?) ';
+        $sql = 'INSERT INTO library_books (user_id,id,title,author,finished_on,note,work_key,edition_key,cover_id,rating) VALUES (?,?,?,?,?,?,?,?,?,?) ';
         $sql .= $this->db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'ON CONFLICT(user_id,id) DO NOTHING' : 'ON DUPLICATE KEY UPDATE id = VALUES(id)';
         $this->db->prepare($sql)->execute($values);
         $row = $this->find($user, $id, true);
@@ -88,8 +96,8 @@ final class Books
             $cover = coverId($input['coverId'] ?? null);
             $title = text($input['title'] ?? $title, 200, 'Le titre');
         }
-        $q = $this->db->prepare('UPDATE library_books SET finished_on = ?, note = ?, edition_key = ?, cover_id = ?, title = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL');
-        $q->execute([date($input['date'] ?? null), text($input['note'] ?? '', 2000, 'Le souvenir', false), $edition, $cover, $title, $user, $id, $version]);
+        $q = $this->db->prepare('UPDATE library_books SET finished_on = ?, note = ?, rating = ?, edition_key = ?, cover_id = ?, title = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ? AND revision = ? AND deleted_at IS NULL');
+        $q->execute([date($input['date'] ?? null), text($input['note'] ?? $previous['note'], 2000, 'Le souvenir', false), rating(array_key_exists('rating', $input) ? $input['rating'] : ($previous['rating'] === null ? null : (float) $previous['rating'])), $edition, $cover, $title, $user, $id, $version]);
         if ($q->rowCount() !== 1) throw new LibraryError('Ce livre a changé sur un autre appareil. Recharge la bibliothèque avant de réessayer.', 409, 'conflict');
         return $this->publicBook($this->find($user, $id));
     }

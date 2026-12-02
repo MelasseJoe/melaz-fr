@@ -7,7 +7,7 @@
 #bibliotheque .cl-stage{container:clstage / inline-size;max-width:1280px;margin:auto}
 #bibliotheque .cl-app{padding:25px 54px 35px;min-height:100svh}
 #bibliotheque h1,#bibliotheque h2,#bibliotheque p{margin:0;font-weight:400}
-#bibliotheque button,#bibliotheque input,#bibliotheque textarea{font:inherit}
+#bibliotheque button,#bibliotheque input,#bibliotheque select{font:inherit}
 #bibliotheque button{cursor:pointer;color:inherit}
 #bibliotheque button:disabled{cursor:wait;opacity:.6}
 #bibliotheque button:focus-visible,#bibliotheque a:focus-visible{outline:2px solid currentColor;outline-offset:5px}
@@ -69,9 +69,72 @@
 #bibliotheque .cl-display .cl-book{width:min(240px,calc(var(--book-height) * var(--ratio,.675)))}
 #bibliotheque .cl-details h1,#bibliotheque .cl-form-wrap h1{font-size:clamp(30px,4.8cqw,48px);letter-spacing:-1.4px;line-height:1.1;margin:9px 0}
 #bibliotheque .cl-by{font-size:18px;color:var(--sub);margin-bottom:30px}
+#bibliotheque .cl-detail-heading{border-bottom:1px solid #ddbe8340;padding-bottom:26px;margin-bottom:34px}
+#bibliotheque .cl-detail-heading h1{font-size:clamp(32px,4cqw,44px);font-weight:400;line-height:1.15;letter-spacing:-1.2px;overflow-wrap:anywhere}
+#bibliotheque .cl-detail-heading .cl-by{font-size:17px;margin:10px 0 0}
+#bibliotheque .cl-book-detail .cl-detail{grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:64px;padding:0}
+#bibliotheque .cl-book-detail .cl-display{--book-height:300px;min-height:300px}
+#bibliotheque .cl-book-detail .cl-display .cl-book{width:min(190px,calc(var(--book-height) * var(--ratio,.675)))}
+#bibliotheque .cl-detail-edition{margin-top:24px;padding-top:16px;border-top:1px solid #ddbe8340}
+#bibliotheque .cl-detail-footer{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-top:32px}
+#bibliotheque .cl-detail-footer .cl-source{margin:0;font-size:12px}
+#bibliotheque .cl-detail-footer .cl-remove{font-size:12px}
+@container clstage (max-width:850px){#bibliotheque .cl-book-detail .cl-detail{gap:36px}}
+@container clstage (max-width:570px){
+  #bibliotheque .cl-detail-heading{padding-bottom:22px;margin-bottom:26px}
+  #bibliotheque .cl-book-detail .cl-detail{grid-template-columns:1fr;gap:30px}
+  #bibliotheque .cl-book-detail .cl-display{--book-height:240px;min-height:240px}
+  #bibliotheque .cl-book-detail .cl-display .cl-book{width:min(160px,calc(var(--book-height) * var(--ratio,.675)))}
+  #bibliotheque .cl-book-detail{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"heading heading" "cover cover" "date date" "rating rating" "edition remove" "status status" "source source"}
+  #bibliotheque .cl-book-detail .cl-detail,#bibliotheque .cl-book-detail .cl-details,#bibliotheque .cl-book-detail .cl-details form,#bibliotheque .cl-book-detail .cl-detail-edition,#bibliotheque .cl-book-detail .cl-detail-footer{display:contents}
+  #bibliotheque .cl-detail-heading{grid-area:heading}
+  #bibliotheque .cl-book-detail .cl-display{grid-area:cover;margin-bottom:30px}
+  #bibliotheque .cl-book-detail .cl-reading-date{grid-area:date}
+  #bibliotheque .cl-book-detail .cl-rating{grid-area:rating}
+  #bibliotheque .cl-book-detail .cl-pick-edition{grid-area:edition;margin:0;font-size:12px}
+  #bibliotheque .cl-book-detail .cl-remove{grid-area:remove;justify-self:end}
+  #bibliotheque .cl-book-detail::before{content:"";grid-column:1/-1;grid-row:5;align-self:start;border-top:1px solid #ddbe8340;pointer-events:none}
+  #bibliotheque .cl-book-detail .cl-form-status{grid-area:status;margin:8px 0}
+  #bibliotheque .cl-book-detail .cl-form-status:empty{display:none}
+  #bibliotheque .cl-book-detail .cl-source{grid-area:source;display:inline-flex;align-items:center;min-height:44px;margin:0}
+}
 #bibliotheque .cl-label{display:flex;flex-direction:column;gap:9px;margin-bottom:22px;font-size:14px}
 #bibliotheque .cl-input{color-scheme:light;width:100%;min-width:0;background:var(--input);color:var(--ink);padding:12px 14px;border:1px solid var(--edge);border-radius:4px;min-height:46px;font-size:16px;outline-offset:3px}
-#bibliotheque textarea.cl-input{min-height:125px;resize:vertical}
+#bibliotheque .cl-reading-date>span{color:var(--sub);font-size:13px}
+#bibliotheque .cl-date-trigger{display:flex;align-items:center;gap:12px;align-self:flex-start;max-width:100%;min-height:44px;background:none;border:0;padding:0;text-align:left;font:400 clamp(21px,2.6cqw,26px)/1.3 'Hanken Grotesk',sans-serif;letter-spacing:-.4px}
+#bibliotheque .cl-date-text{text-decoration:underline;text-decoration-color:#ddbe8366;text-underline-offset:7px;text-decoration-thickness:1px;min-width:0}
+#bibliotheque .cl-date-trigger svg{width:16px;height:16px;color:#ddbe83;flex-shrink:0}
+#bibliotheque .cl-calendar{position:fixed;inset:auto;margin:0;width:min(336px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto;padding:14px;color:var(--text);background:#4b2332;border:1px solid #ddbe8370;border-radius:8px;box-shadow:0 12px 40px #210c1b66;color-scheme:dark;font:400 14px/1.5 'Hanken Grotesk',sans-serif}
+#bibliotheque .cl-calendar::backdrop{background:transparent}
+#bibliotheque .cl-calendar button{font:inherit;background:none;border:0;padding:0;color:inherit}
+#bibliotheque .cl-calendar-title{display:flex;align-items:center;justify-content:space-between;color:var(--sub);font-size:12px;margin-bottom:4px}
+#bibliotheque .cl-calendar-close{width:36px;height:36px;font-size:24px!important}
+#bibliotheque .cl-calendar-nav{display:flex;align-items:center;justify-content:space-between;gap:2px;margin-bottom:8px}
+#bibliotheque .cl-calendar-prev,#bibliotheque .cl-calendar-next{width:36px;height:44px;flex-shrink:0;font-size:26px!important}
+#bibliotheque .cl-calendar-period{display:flex;justify-content:center;align-items:center;min-width:0;gap:2px}
+#bibliotheque .cl-calendar-period select{font:400 16px 'Hanken Grotesk',sans-serif;color:var(--text);background:#4b2332;border:0;border-bottom:1px solid #ddbe8340;padding:7px 2px;min-width:0;max-width:100%;outline-offset:3px}
+#bibliotheque .cl-calendar-period option{background:#4b2332;color:var(--text)}
+#bibliotheque .cl-calendar-weekdays,#bibliotheque .cl-calendar-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;gap:0}
+#bibliotheque .cl-calendar-weekdays{color:var(--sub);font-size:11px;padding:4px 0 7px}
+#bibliotheque .cl-calendar-days button,#bibliotheque .cl-calendar-days>span{aspect-ratio:1;min-width:0;border-radius:50%;font-size:14px}
+#bibliotheque .cl-calendar-days button[aria-current="date"]{box-shadow:inset 0 0 0 1px #ddbe8366}
+#bibliotheque .cl-calendar-days button[aria-pressed="true"]{background:#ddbe83;color:var(--ink)}
+#bibliotheque .cl-calendar button:disabled{opacity:.3;cursor:default}
+#bibliotheque .cl-calendar-today{min-height:44px;width:100%;margin-top:8px;border-top:1px solid #ddbe8333!important;color:#ddbe83!important;text-decoration:underline;text-underline-offset:4px}
+@media(hover:hover) and (pointer:fine){#bibliotheque .cl-calendar-days button:not(:disabled):not([aria-pressed="true"]):hover{background:#faecda12}}
+#bibliotheque .cl-rating-marks{display:flex;gap:8px;color:#ddbe83}
+#bibliotheque .cl-rating-marks svg{width:28px;height:32px}
+#bibliotheque .cl-rating-picker{gap:0;align-self:flex-start;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+#bibliotheque .cl-rating-choice{position:relative;display:grid;place-items:center;width:44px;height:44px;flex-shrink:0}
+#bibliotheque .cl-rating-choice svg{pointer-events:none}
+#bibliotheque .cl-rating-hit{position:absolute;inset:0 auto 0 0;width:50%;border-radius:3px;cursor:pointer}
+#bibliotheque .cl-rating-right{left:50%}
+#bibliotheque .cl-rating-whole{width:100%}
+#bibliotheque .cl-rating-hit input{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:inherit}
+#bibliotheque .cl-rating-hit:has(input:focus-visible){outline:2px solid var(--text);outline-offset:2px}
+#bibliotheque .cl-rating-hit:has(input:disabled){cursor:wait}
+#bibliotheque .cl-caption-row .cl-rating-marks{justify-content:center;gap:4px;margin-top:8px}
+#bibliotheque .cl-caption-row .cl-rating-marks svg{width:17px;height:20px}
 #bibliotheque .cl-form-status{min-height:30px;font-size:14px;color:var(--sub);margin:12px 0}
 #bibliotheque .cl-form-status:empty{visibility:hidden}
 #bibliotheque .cl-actions{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}

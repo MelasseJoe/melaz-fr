@@ -47,6 +47,9 @@ try {
     respond($error->status, ['error' => $error->getMessage(), 'code' => $error instanceof Bibliotheque\LibraryError ? $error->kind : 'forbidden']);
 } catch (Throwable $error) {
     error_log('Bibliotheque: ' . get_class($error));
+    if ($error instanceof PDOException && in_array((string) $error->getCode(), ['42S22', 'HY000'], true) && str_contains($error->getMessage(), 'rating')) {
+        respond(503, ['error' => 'La notation nécessite la mise à jour de la base. Importe projets/bibliotheque/upgrade-rating.sql.', 'code' => 'setup_required']);
+    }
     $missing = $error instanceof PDOException && in_array((string) $error->getCode(), ['42S02', 'HY000'], true) && (str_contains($error->getMessage(), 'library_books') || str_contains($error->getMessage(), 'no such table'));
     respond(503, ['error' => $missing ? 'La bibliothèque n’est pas encore initialisée. Importe le fichier projets/bibliotheque/schema.sql dans la base du hub.' : 'La bibliothèque est momentanément indisponible. Réessaie dans un instant.', 'code' => $missing ? 'setup_required' : 'unavailable']);
 }
