@@ -57,16 +57,16 @@ export function taskCompletionFeedback(row, {keyboard = false} = {}) {
   if (!reduced) {
     copy.querySelector('.p-check-face').animate([
       {transform:'scale(.92)'}, {transform:'scale(1.15)', offset:.45}, {transform:'scale(1)'},
-    ], {duration:160, easing});
+    ], {duration:240, easing});
     copy.querySelector('.p-check-face svg').animate([
       {opacity:0, transform:'scale(.9)'}, {opacity:1, transform:'scale(1)'},
-    ], {duration:160, easing});
+    ], {duration:240, easing});
   }
   const exit = layer.animate(reduced ? [{opacity:1}, {opacity:0}] : [
     {opacity:1, transform:'translateX(0)', offset:0},
     {opacity:1, transform:'translateX(0)', offset:.45},
     {opacity:0, transform:'translateX(8px)', offset:1},
-  ], {duration:reduced ? 120 : 220, easing});
+  ], {duration:reduced ? 120 : 320, easing});
   exit.finished.catch(() => {}).finally(() => layer.remove());
   return playSound;
 }

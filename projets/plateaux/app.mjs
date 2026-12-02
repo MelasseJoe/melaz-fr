@@ -3,7 +3,7 @@ import {
   notebookFromReply, tasksInList, defaultList, allLists, byPriority, newId,
 } from './core.mjs?v=20261202-ordre-1';
 import {installTaskReorder} from './reorder.mjs?v=20261202-ordre-3';
-import {taskCompletionFeedback, taskRestorationFeedback} from './completion.mjs?v=20261202-validation-2';
+import {taskCompletionFeedback, taskRestorationFeedback} from './completion.mjs?v=20261202-validation-5';
 
 const app = document.getElementById('plateaux');
 const find = selector => app.querySelector(selector);
