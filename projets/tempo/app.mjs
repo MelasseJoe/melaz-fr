@@ -1,5 +1,6 @@
-import { dateWindow, calendarWindow, countSportDays, mondayFor, validDate, bridgeDays, seriesSummary } from './core.mjs';
+import { dateWindow, calendarWindow, countSportDays, mondayFor, validDate, bridgeDays, seriesSummary, iso, utcDate } from './core.mjs';
 import { TempoStore } from './store.mjs?v=20261018-auth-1';
+import { installWeekFeedback, prepareWeekSound } from './week-feedback.mjs?v=20261203-validation-4';
 
 (() => {
  const root=document.getElementById('tempo-app');
@@ -11,21 +12,91 @@ import { TempoStore } from './store.mjs?v=20261018-auth-1';
  const store=new TempoStore();
  let active=new Set(),ready=false,mutating=false,syncGeneration=0,syncInFlight=false;
  const networkStatus=(message,retry=false)=>{const box=root.querySelector('.sync-status');if(!box)return;box.hidden=!message;box.querySelector('span').textContent=message;box.querySelector('button').hidden=!retry;};
- const iso=d=>d.toISOString().slice(0,10);
- const format=d=>new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(d);
+ const minimumDate='2000-01-01';
+ const dateFormat=new Intl.DateTimeFormat('fr-FR',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'});
+ const format=d=>dateFormat.format(d);
+ const monthFormat=new Intl.DateTimeFormat('fr-FR',{month:'long',timeZone:'UTC'});
+ const weekdays=['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
  const monthNames=['Jan','Fév','Mar','Avr','Mai','Juin','Juil','Août','Sep','Oct','Nov','Déc'];
  const palettes=[{"name": "Objets graphiques", "theme": "dark", "colors": {"bg": "#171d1c", "panel": "#222c29", "ink": "#edf6f1", "muted": "#acbeb4", "line": "#35483f", "empty": "#222c29", "active": "#8de0bb", "accent": "#8de0bb", "accent-ink": "#17221d"}, "mix": 23, "marker": "space", "insight": 2}];
  const configs=palettes.map(p=>({...p,cls:'tempo',brand:'tempo',title:'On tombe, on réessaye.',subtitle:'La semaine devant toi. L’année en perspective.',layout:'week',chart:'months'}));
- const yearMarkup=()=>'<div class="year-panel"><nav class="period-nav" aria-label="Choisir une période"></nav><div class="period-summary" aria-live="polite"><span class="period-label">13 mois glissants</span><span class="period-total"></span></div><canvas class="heatmap" role="img" aria-label="Calendrier de treize mois glissants"></canvas></div>';
- const insightsMarkup=()=>'<div class="insights" aria-label="Ton rythme en deux regards">'+[['pulse','Le pouls','Sur les 28 derniers jours'],['thread','Le fil','Série actuelle · 3 jours de sport par semaine']].map(([key,title,detail])=>'<article class="insight '+key+'" aria-label="'+title+'"><div class="insight-copy"><div class="insight-value" data-insight-value="'+key+'"></div><p class="insight-detail" data-insight-detail="'+key+'">'+detail+'</p></div><div class="insight-visual"><canvas class="insight-canvas" data-insight-chart="'+key+'" role="img" aria-label="'+title+'"></canvas><div class="insight-caption" data-insight-caption="'+key+'"></div></div></article>').join('')+'</div>';
+ const yearMarkup=`
+  <div class="year-panel">
+   <nav class="period-nav" aria-label="Choisir une période"></nav>
+   <div class="period-heading">
+    <div class="period-summary" aria-live="polite"><span class="period-label">13 mois glissants</span><span class="period-total"></span></div>
+    <button type="button" class="date-editor-open" aria-haspopup="dialog" disabled>Modifier une date</button>
+   </div>
+   <ul class="calendar-legend" aria-label="Légende">
+    <li class="legend-sport">Sport</li>
+    <li class="legend-rest">Repos dans la série</li>
+    <li>Sans séance</li>
+   </ul>
+   <canvas class="heatmap" role="img" aria-label="Calendrier de treize mois glissants"></canvas>
+   <dialog class="date-editor" aria-label="Calendrier des séances">
+     <fieldset class="date-picker">
+      <legend class="message">Choisir une date</legend>
+      <div class="date-picker-nav">
+       <button type="button" class="date-picker-prev" aria-label="Mois précédent">‹</button>
+       <label class="date-picker-select"><select name="month" aria-label="Mois"></select></label>
+       <label class="date-picker-select"><select name="year" aria-label="Année"></select></label>
+       <button type="button" class="date-picker-next" aria-label="Mois suivant">›</button>
+      </div>
+      <p class="message date-picker-month" role="status" id="date-picker-month"></p>
+      <table class="date-picker-grid" role="grid" aria-labelledby="date-picker-month">
+       <thead><tr>${weekdays.map(day=>'<th scope="col">'+day+'</th>').join('')}</tr></thead>
+       <tbody></tbody>
+      </table>
+     </fieldset>
+     <p class="date-editor-error" role="alert" hidden></p>
+     <button type="button" class="date-editor-close">Fermer</button>
+   </dialog>
+  </div>`;
+ const insightsMarkup=`
+  <div class="insights" aria-label="Ton rythme en deux regards">
+   <article class="insight pulse" aria-label="Activité sur 28 jours">
+    <div class="activity-ring">
+     <canvas class="insight-canvas" data-insight-chart="pulse" aria-hidden="true"></canvas>
+     <div class="activity-reading"><b class="activity-count">—</b><span class="activity-label">jours de sport sur 28</span></div>
+    </div>
+    <p class="activity-dates"></p>
+   </article>
+   <article class="insight thread" aria-label="Le fil">
+    <div class="insight-copy">
+     <div class="insight-value" data-insight-value="thread"></div>
+     <p class="insight-detail" data-insight-detail="thread"></p>
+    </div>
+    <div class="insight-visual">
+     <canvas class="insight-canvas" data-insight-chart="thread" role="img" aria-label="Le fil"></canvas>
+     <div class="insight-caption" data-insight-caption="thread"></div>
+    </div>
+   </article>
+  </div>`;
 
  const views=[];
  root.querySelectorAll('section').forEach((section,index)=>{
   const config=configs[index];
   const page=document.createElement('div');page.className='fit '+config.cls;page.setAttribute('aria-label',config.name+' — Tempo');section.append(page);page.style.colorScheme=config.theme;Object.entries(config.colors).forEach(([key,value])=>page.style.setProperty('--'+key,value));page.style.setProperty('--bridge','color-mix(in srgb,var(--active) '+config.mix+'%,var(--empty))');
-  const body='<div class="week-days" aria-label="Cette semaine"></div>'+yearMarkup();
-  page.innerHTML='<div class="screen-content"><div class="intro"><div><h1>'+config.title+'</h1></div></div><div class="sync-status" role="status" aria-live="polite"><span>Chargement de tes séances…</span><button type="button" hidden>Réessayer</button></div>'+body+insightsMarkup()+'<span class="message" aria-live="polite"></span></div>';
+  const body='<div class="week-heading"><h2 id="tempo-week-title">Cette semaine</h2><span class="week-total"></span></div><div class="week-days" role="group" aria-labelledby="tempo-week-title"></div>'+yearMarkup;
+  page.innerHTML='<div class="screen-content"><div class="intro"><div><h1>'+config.title+'</h1></div></div><div class="sync-status" role="status" aria-live="polite"><span>Chargement de tes séances…</span><button type="button" hidden>Réessayer</button></div>'+body+insightsMarkup+'<span class="message tempo-save-status" role="status"></span></div>';
   const canvas=page.querySelector('.heatmap'),ctx=canvas.getContext('2d');
+  const week=page.querySelector('.week-days');
+  const weekFeedback=installWeekFeedback(page,page.querySelector('.week-total'));
+  const activityCount=page.querySelector('.activity-count');
+  const activityLabel=page.querySelector('.activity-label');
+  const activityDates=page.querySelector('.activity-dates');
+  const editButton=page.querySelector('.date-editor-open');
+  const editor=page.querySelector('.date-editor');
+  const picker=editor.querySelector('.date-picker');
+  const pickerDays=picker.querySelector('tbody');
+  const pickerMonth=picker.querySelector('[name="month"]');
+  const pickerYear=picker.querySelector('[name="year"]');
+  const pickerPrev=picker.querySelector('.date-picker-prev');
+  const pickerNext=picker.querySelector('.date-picker-next');
+  const pickerMonthLabel=picker.querySelector('.date-picker-month');
+  const editError=editor.querySelector('.date-editor-error');
+  const editClose=editor.querySelector('.date-editor-close');
+  let focusedDate;
   const probes={};['ink','muted','empty','active','bridge','line','accent-ink','bg'].forEach(token=>{const p=document.createElement('span');p.className='probe';p.style.background='var(--'+token+')';page.append(p);probes[token]=p;});
   page.dataset.marker=config.marker;page.dataset.insight=config.insight;
   const state={background:config.colors.bg,squares:config.colors.active,radius:config.cls==='pause'?6:config.cls==='swiss'||config.cls==='sprint'||config.cls==='bloc'||config.cls==='atlas'?1:3,hits:[]};
@@ -35,7 +106,6 @@ import { TempoStore } from './store.mjs?v=20261018-auth-1';
   const totalLabel=n=>n===1?'jour au total':'jours au total';
   const drawInsights=()=>{
    const ordered=[...active].filter(k=>k<=iso(end)).sort();
-   const total=ordered.length;
    if(!ready){page.querySelectorAll('.insight-value').forEach(el=>el.textContent='—');page.querySelectorAll('.insight-detail,.insight-caption').forEach(el=>el.textContent='');return;}
    const recentStart=new Date(+end-27*dayMS);
    const recent=ordered.filter(k=>k>=iso(recentStart)).length;
@@ -44,31 +114,27 @@ import { TempoStore } from './store.mjs?v=20261018-auth-1';
    const viewStart=chain.length?new Date(Math.max(+new Date(currentStart),+new Date(currentEnd)-27*dayMS)):end;
    const chainEnd=chain.length?new Date(currentEnd):end;
    const sequence=Array.from({length:Math.max(1,Math.round((chainEnd-viewStart)/dayMS)+1)},(_,i)=>new Date(+viewStart+i*dayMS));
-   page.querySelector('[data-insight-value="pulse"]').innerHTML=recent+'<small>/ 28 jours</small>';
+   activityCount.textContent=recent;
+   activityLabel.textContent=sportLabel(recent)+' sur 28';
+   activityDates.textContent='Du '+shortDate(recentStart)+' au '+shortDate(end);
    page.querySelector('[data-insight-value="thread"]').innerHTML='<span class="series-label">Série en cours · '+currentWeeks+' sem.</span><div class="series-numbers"><div><b>'+chain.length+'</b><span>'+sportLabel(chain.length)+'</span></div><div><b>'+currentDuration+'</b><span>'+totalLabel(currentDuration)+'</span></div></div>';
 
-   page.querySelector('[data-insight-detail="pulse"]').textContent='Du '+shortDate(recentStart)+' au '+shortDate(end);
    page.querySelector('[data-insight-detail="thread"]').innerHTML='<span class="series-label">Meilleure série · '+recordWeeks+' sem.</span><span class="series-numbers"><span><b>'+best+'</b><span>'+sportLabel(best)+'</span></span><span><b>'+recordDuration+'</b><span>'+totalLabel(recordDuration)+'</span></span></span><span class="series-dates">'+(record.length?shortDate(new Date(recordStart))+' — '+shortDate(new Date(recordEnd)):'Aucune série enregistrée')+'</span>';
 
-   page.querySelector('[data-insight-caption="pulse"]').textContent='';
    page.querySelector('[data-insight-caption="thread"]').textContent=chain.length?(shortDate(new Date(currentStart))+' — '+shortDate(chainEnd)):'Aucune série en cours';
 
 
    const colors=colours();
    page.querySelectorAll('.insight-canvas').forEach(chart=>{
-    const key=chart.dataset.insightChart,W=chart.clientWidth,H=parseFloat(getComputedStyle(chart).height);
+    const key=chart.dataset.insightChart,W=chart.clientWidth,H=chart.clientHeight;
     if(!W)return;const context=chart.getContext('2d'),dpr=Math.min(devicePixelRatio||1,2);
     chart.width=Math.round(W*dpr);chart.height=Math.round(H*dpr);context.setTransform(dpr,0,0,dpr,0,0);context.clearRect(0,0,W,H);
     context.font='14px "DM Sans",sans-serif';context.textBaseline='middle';
-    const line=(points,color,width=1.7)=>{if(!points.length)return;context.beginPath();points.forEach((p,i)=>i?context.lineTo(p.x,p.y):context.moveTo(p.x,p.y));context.strokeStyle=color;context.lineWidth=width;context.lineJoin='round';context.stroke();};
     const dot=(x,y,r,color)=>{context.beginPath();context.arc(x,y,r,0,Math.PI*2);context.fillStyle=color;context.fill();};
     const label=(text,x,y,align='left',color=colors.muted)=>{context.textAlign=align;context.fillStyle=color;context.fillText(text,x,y);};
-    if(key==='pulse'&&config.insight===2){
-     const cx=W/2,cy=H/2,R=Math.min(W/2-20,H/2-16),segment=Math.PI*2/28;
+    if(key==='pulse'){
+     const cx=W/2,cy=H/2,R=Math.max(0,Math.min(W,H)/2-8),segment=Math.PI*2/28;
      for(let i=0;i<28;i++){const date=new Date(+recentStart+i*dayMS);context.beginPath();context.arc(cx,cy,R,-Math.PI/2+i*segment+.035,-Math.PI/2+(i+1)*segment-.035);context.strokeStyle=active.has(iso(date))?colors.active:colors.line;context.lineWidth=6;context.lineCap='round';context.stroke();}
-     context.font='500 44px "Space Grotesk",sans-serif';label(Math.round(recent/28*100)+' %',cx,cy-14,'center',colors.ink);
-     context.font='18px "DM Sans",sans-serif';label('de jours avec sport',cx,cy+26,'center');
-     chart.setAttribute('aria-label',recent+' '+sportLabel(recent)+' sur les 28 derniers jours. Anneau de 28 segments, un par jour.');
     }else if(key==='thread'){
      const cx=W/2,R=Math.min(W/2-22,H-80),cy=(H+R)/2-15;context.beginPath();context.arc(cx,cy,R,Math.PI,Math.PI*2);context.strokeStyle=colors.line;context.lineWidth=1.5;context.stroke();
      if(!chain.length){label('Cette semaine : '+thisWeekCount+' / 3 jours',cx,cy+28,'center');}
@@ -102,26 +168,143 @@ import { TempoStore } from './store.mjs?v=20261018-auth-1';
     }
    }
   };
-  const toggleDay=async key=>{
-   if(mutating||!ready||!validDate(key)||key<'2000-01-01'||key>iso(end))return;
-   const on=!active.has(key);
-   const focusedDay=page.querySelector('.week-day:focus')?.dataset.date;
+  const saveDay=async (key,on)=>{
+   if(!validDate(key)||key<minimumDate||key>iso(end))return 'Choisis une date entre le 1er janvier 2000 et aujourd’hui.';
+   if(active.has(key)===on)return '';
+   const focusedDay=week.querySelector('.week-day:focus')?.dataset.date;
    mutating=true;syncGeneration++;
    root.setAttribute('aria-busy','true');updateAll();
    networkStatus('');
-   page.querySelector('.message').textContent='Enregistrement…';
+   const message=page.querySelector('.tempo-save-status');
+   message.textContent='Enregistrement…';
    try{
     await store.setDay(key,on);
     if(on)active.add(key);else active.delete(key);
-    networkStatus('');
-    page.querySelector('.message').textContent=format(new Date(key+'T00:00:00Z'))+' · '+(on?'séance enregistrée':'séance retirée');
-   }catch(error){networkStatus(error.message,true);}
+    message.textContent=format(utcDate(key))+' · '+(on?'séance enregistrée':'séance retirée');
+    return '';
+   }catch(error){
+    message.textContent='';
+    return error.message;
+   }
    finally{
     mutating=false;root.removeAttribute('aria-busy');updateAll();
-    if(focusedDay)page.querySelector('.week-day[data-date="'+focusedDay+'"]').focus({preventScroll:true});
+    if(focusedDay)week.querySelector('.week-day[data-date="'+focusedDay+'"]')?.focus({preventScroll:true});
+   }
+  };
+  const toggleDay=async (key,event)=>{
+   if(mutating||!ready)return;
+   const on=!active.has(key);
+   const playSound=event&&on?prepareWeekSound():null;
+   const error=await saveDay(key,on);
+   if(error)networkStatus(error,true);
+   else if(event&&on){
+    weekFeedback.play(week.querySelector('.week-day[data-date="'+key+'"]'),{keyboard:event.detail===0});
+    playSound?.();
    }
   };
   canvas.addEventListener('click',event=>{const r=canvas.getBoundingClientRect(),x=event.clientX-r.left,y=event.clientY-r.top;const hit=state.hits.find(p=>x>=p.x-1.5&&x<=p.x+p.width+1.5&&y>=p.y-1.5&&y<=p.y+p.height+1.5);if(hit)toggleDay(hit.date);});
+  const editorError=message=>{
+   editError.textContent=message;
+   editError.hidden=!message;
+  };
+  const showEditCalendar=(key,focus=false)=>{
+   const today=iso(end);
+   focusedDate=key<minimumDate?minimumDate:key>today?today:key;
+   const date=utcDate(focusedDate),year=date.getUTCFullYear(),month=date.getUTCMonth();
+   const first=new Date(Date.UTC(year,month,1)),last=new Date(Date.UTC(year,month+1,0));
+   const start=+mondayFor(first);
+   const finalYear=end.getUTCFullYear();
+   if(pickerYear.options[0]?.value!==String(finalYear)){
+    pickerYear.replaceChildren(...Array.from({length:finalYear-1999},(_,i)=>new Option(finalYear-i,finalYear-i)));
+   }
+   pickerMonth.value=month;
+   pickerYear.value=year;
+   for(const option of pickerMonth.options)option.disabled=year===finalYear&&Number(option.value)>end.getUTCMonth();
+   pickerPrev.disabled=iso(first)===minimumDate;
+   pickerNext.disabled=last>=end;
+   const monthLabel=monthFormat.format(first)+' '+year;
+   if(pickerMonthLabel.textContent!==monthLabel)pickerMonthLabel.textContent=monthLabel;
+   const rows=Math.ceil(((last-start)/dayMS+1)/7);
+   pickerDays.innerHTML=Array.from({length:rows},(_,row)=>{
+    const cells=Array.from({length:7},(_,col)=>{
+     const day=new Date(start+(row*7+col)*dayMS);
+     if(day<first||day>last)return '<td></td>';
+     const dayKey=iso(day),sport=active.has(dayKey);
+     return `<td><button type="button" data-pick-date="${dayKey}"
+       aria-label="Sport le ${format(day)}" aria-pressed="${sport}"
+       ${dayKey===today?'aria-current="date"':''}
+       tabindex="${dayKey===focusedDate?0:-1}" ${dayKey>today?'disabled':''}>${day.getUTCDate()}</button></td>`;
+    }).join('');
+    return '<tr>'+cells+'</tr>';
+   }).join('');
+   if(focus)pickerDays.querySelector('[tabindex="0"]').focus({preventScroll:true});
+  };
+  const openEditMonth=(year,month)=>showEditCalendar(iso(new Date(Date.UTC(year,month,1))));
+  pickerMonth.replaceChildren(...Array.from({length:12},(_,i)=>new Option(monthFormat.format(new Date(Date.UTC(2000,i,1))),i)));
+  pickerMonth.addEventListener('change',()=>openEditMonth(Number(pickerYear.value),Number(pickerMonth.value)));
+  pickerYear.addEventListener('change',()=>openEditMonth(Number(pickerYear.value),Number(pickerMonth.value)));
+  for(const [button,direction] of [[pickerPrev,-1],[pickerNext,1]]){
+   button.addEventListener('click',()=>{
+    openEditMonth(Number(pickerYear.value),Number(pickerMonth.value)+direction);
+    if(button.disabled)pickerMonth.focus();
+   });
+  }
+  editButton.addEventListener('click',()=>{
+   editorError('');
+   showEditCalendar(iso(yearEnd<end?yearEnd:end));
+   editor.showModal();
+   pickerDays.querySelector('[tabindex="0"]').focus({preventScroll:true});
+  });
+  pickerDays.addEventListener('click',async event=>{
+   const day=event.target.closest('[data-pick-date]');
+   if(!day||day.disabled||mutating||!ready)return;
+   const key=day.dataset.pickDate;
+   focusedDate=key;
+   editorError('');
+   picker.disabled=true;
+   editClose.disabled=true;
+   const error=await saveDay(key,!active.has(key));
+   picker.disabled=false;
+   editClose.disabled=false;
+   editorError(error);
+   pickerDays.querySelector('[tabindex="0"]').focus({preventScroll:true});
+  });
+  const dayOffsets={ArrowLeft:-1,ArrowRight:1,ArrowUp:-7,ArrowDown:7};
+  pickerDays.addEventListener('keydown',event=>{
+   if(!event.target.matches('[data-pick-date]'))return;
+   const day=utcDate(event.target.dataset.pickDate);
+   const monday=+mondayFor(day);
+   const target=event.key==='Home'?monday:event.key==='End'?monday+6*dayMS:+day+dayOffsets[event.key]*dayMS;
+   if(!Number.isFinite(target))return;
+   event.preventDefault();
+   showEditCalendar(iso(new Date(target)),true);
+  });
+  editClose.addEventListener('click',()=>editor.close());
+  editor.addEventListener('cancel',event=>{if(mutating)event.preventDefault();});
+  editor.addEventListener('close',()=>editButton.focus({preventScroll:true}));
+
+  const updateWeek=()=>{
+   weekFeedback.cancel();
+   const monday=+mondayFor(end),today=iso(end),bridges=bridgeDays(active,today);
+   let weekCount=0;
+   week.innerHTML=weekdays.map((weekday,i)=>{
+    const d=new Date(monday+i*dayMS),key=iso(d);
+    const sport=active.has(key),inSeries=bridges.has(key),future=d>end;
+    const status=sport?'Sport':inSeries?'Pause':'—';
+    const stateLabel=future?'à venir':sport?'sport':inSeries?'repos dans la série':'sans séance';
+    if(sport)weekCount++;
+    return `<button type="button" class="week-day cursor-interaction ${sport?'is-active':inSeries?'is-bridge':''}"
+      data-date="${key}" aria-label="${format(d)}, ${stateLabel}"
+      ${key===today?'aria-current="date"':''}
+      ${future||!ready||mutating?'disabled':''}>
+      <span class="weekday">${weekday}</span><b>${d.getUTCDate()}</b>
+      <span class="day-status" aria-hidden="true">${status}</span>
+      ${sport?'<span class="week-check" aria-hidden="true">✓</span>':''}
+     </button>`;
+   }).join('');
+   page.querySelector('.week-total').textContent=ready?weekCount+' '+sportLabel(weekCount):'';
+   week.querySelectorAll('button:not([disabled])').forEach(button=>button.addEventListener('click',event=>toggleDay(button.dataset.date,event)));
+  };
   const update=()=>{
    const nav=page.querySelector('.period-nav'),currentYear=end.getUTCFullYear();
    const earliest=Math.min(currentYear-4,selectedPeriod==='recent'?currentYear-4:Number(selectedPeriod),...[...active].map(key=>Number(key.slice(0,4))));
@@ -139,8 +322,10 @@ import { TempoStore } from './store.mjs?v=20261018-auth-1';
    const count=countSportDays(active,{start,yearEnd,end});
    page.querySelector('.period-label').textContent=label;
    page.querySelector('.period-total').textContent=ready?count+' '+sportLabel(count):'—';
-   canvas.setAttribute('aria-label','Calendrier '+(selectedPeriod==='recent'?'de treize mois glissants':'de l’année '+selectedPeriod)+', du '+format(start)+' au '+format(yearEnd)+'. '+count+' '+sportLabel(count)+'. Lignes de lundi à dimanche. Menthe : sport ; teinte légère : repos dans une semaine validée.');
-   const week=page.querySelector('.week-days');if(week){const bridges=bridgeDays(active,iso(end));week.innerHTML=Array.from({length:7},(_,i)=>{const d=new Date(+mondayFor(end)+i*dayMS),key=iso(d),sport=active.has(key),inSeries=bridges.has(key);return '<button type="button" class="week-day cursor-interaction '+(sport?'is-active':inSeries?'is-bridge':'')+'" data-date="'+key+'" aria-label="'+format(d)+(sport?', sport':inSeries?', pause dans la série':', hors série')+'" '+(d>end||!ready||mutating?'disabled':'')+'><span class="weekday">'+['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'][i]+'</span><b>'+d.getUTCDate()+'</b><span class="day-status">'+(sport?'Sport':inSeries?'Pause':'—')+'</span></button>';}).join('');week.querySelectorAll('button:not([disabled])').forEach(button=>button.addEventListener('click',()=>toggleDay(button.dataset.date)));}
+   canvas.setAttribute('aria-label','Calendrier '+(selectedPeriod==='recent'?'de treize mois glissants':'de l’année '+selectedPeriod)+', du '+format(start)+' au '+format(yearEnd)+'. '+count+' '+sportLabel(count)+'. Lignes de lundi à dimanche.');
+   editButton.disabled=!ready||mutating;
+   if(editor.open)showEditCalendar(focusedDate,pickerDays.contains(document.activeElement));
+   updateWeek();
    draw();
   };
   views.push({update,draw,section});

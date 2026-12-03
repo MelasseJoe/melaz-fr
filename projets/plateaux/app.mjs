@@ -4,6 +4,7 @@ import {
 } from './core.mjs?v=20261202-ordre-1';
 import {installTaskReorder} from './reorder.mjs?v=20261202-ordre-3';
 import {taskCompletionFeedback, taskRestorationFeedback} from './completion.mjs?v=20261202-validation-5';
+import {installTitleTransition} from './navigation.mjs?v=20261203-titre-1';
 
 const app = document.getElementById('plateaux');
 const find = selector => app.querySelector(selector);
@@ -33,6 +34,7 @@ const editorTemplate = find('[data-editor-template]');
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('melaz-plateaux') : null;
 const allLabel = 'Toutes les tâches';
 const shortNames = {high:'Haute', normal:'Normale', low:'Basse'};
+const titleTransition = installTitleTransition(find('main'));
 
 let tasks = [], lists = [defaultList];
 let activeList = null, lastList = defaultList.id, editorId = null;
@@ -110,10 +112,16 @@ function closeRename() {
   if (feedbackPanel.parentElement === find('[data-form-feedback]')) feedback();
 }
 
-function selectList(id) {
+function selectList(id, event) {
   taskReorder.cancel();
   if (id !== null && id !== allLists && !lists.some(list => list.id === id)) return;
   const previous = activeList;
+  const indexTitle = listId => index.querySelector(`[data-list-id="${listId}"] .p-list-name`);
+  const finishTransition = titleTransition.prepare({
+    page:previous === null ? home : listPage,
+    title:previous === null ? indexTitle(id) : find('#p-list-title'),
+    enabled:!!event && event.detail !== 0 && previous !== id && (previous === null || id === null),
+  });
   activeList = id;
   if (id && id !== allLists) lastList = id;
   taskForm.reset();
@@ -129,6 +137,10 @@ function selectList(id) {
   sync();
   const target = id ? back : index.querySelector(`[data-list-id="${previous}"]`) ?? index.firstElementChild;
   target?.focus({preventScroll:true});
+  finishTransition({
+    page:id === null ? home : listPage,
+    title:id === null ? indexTitle(previous) : find('#p-list-title'),
+  });
 }
 
 function renderIndex() {
@@ -439,9 +451,9 @@ async function saveOrder(ids, moved) {
 
 index.addEventListener('click', event => {
   const button = event.target.closest('[data-list-id]');
-  if (button && !busy && ready) selectList(button.dataset.listId);
+  if (button && !busy && ready) selectList(button.dataset.listId, event);
 });
-back.addEventListener('click', () => selectList(null));
+back.addEventListener('click', event => selectList(null, event));
 newList.addEventListener('click', () => toggleForm(listForm, newList, listInput, listForm.hidden));
 newTask.addEventListener('click', () => {
   closeRename();

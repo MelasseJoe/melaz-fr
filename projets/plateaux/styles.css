@@ -23,6 +23,13 @@
   --danger: light-dark(#924c45, #f0bdb2);
 }
 * { box-sizing: border-box; }
+.p-navigation-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  overflow: hidden;
+  pointer-events: none;
+}
 [hidden] { display: none !important; }
 body {
   margin: 0;
