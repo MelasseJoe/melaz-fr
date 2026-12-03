@@ -4,7 +4,7 @@ namespace Bibliotheque;
 
 final class LibraryError extends \RuntimeException
 {
-    public function __construct(string $message, public int $status = 503, public string $kind = 'unavailable') { parent::__construct($message); }
+    public function __construct(string $message, public int $status = 503, public string $kind = 'unavailable', public int $retryAfter = 2) { parent::__construct($message); }
 }
 
 function today(): string { return (new \DateTimeImmutable('now', new \DateTimeZone('Europe/Paris')))->format('Y-m-d'); }
@@ -51,13 +51,26 @@ function rating(mixed $value): ?float
     return (float) $value;
 }
 
+function anilistId(mixed $value): ?int
+{
+    if ($value === null) return null;
+    if (!is_int($value) || $value < 1 || $value > 2147483647) throw new LibraryError('La référence AniList est invalide.', 422, 'invalid_input');
+    return $value;
+}
+function anilistCover(mixed $value): ?string
+{
+    if ($value === null || $value === '') return null;
+    if (!is_string($value) || strlen($value) > 500 || !preg_match('~^https://s4\.anilist\.co/file/anilistcdn/media/manga/cover/(?:small|medium|large)/[A-Za-z0-9._-]+\.(?:jpg|jpeg|png|webp)$~D', $value)) throw new LibraryError('La couverture AniList est invalide.', 422, 'invalid_input');
+    return $value;
+}
+
 final class Books
 {
     public function __construct(private \PDO $db) {}
     private function publicBook(array $row): array
     {
         if (!array_key_exists('rating', $row)) throw new LibraryError('La notation nécessite la mise à jour de la base. Importe projets/bibliotheque/upgrade-rating.sql.', 503, 'setup_required');
-        return ['id' => $row['id'], 'title' => $row['title'], 'author' => $row['author'], 'date' => $row['finished_on'], 'note' => $row['note'], 'rating' => $row['rating'] === null ? null : (float) $row['rating'], 'workKey' => $row['work_key'], 'editionKey' => $row['edition_key'], 'coverId' => $row['cover_id'] === null ? null : (int) $row['cover_id'], 'revision' => (int) $row['revision']];
+        return ['id' => $row['id'], 'title' => $row['title'], 'author' => $row['author'], 'date' => $row['finished_on'], 'note' => $row['note'], 'rating' => $row['rating'] === null ? null : (float) $row['rating'], 'workKey' => $row['work_key'], 'editionKey' => $row['edition_key'], 'coverId' => $row['cover_id'] === null ? null : (int) $row['cover_id'], 'kind' => $row['kind'] ?? 'book', 'anilistId' => isset($row['anilist_id']) ? (int) $row['anilist_id'] : null, 'coverUrl' => $row['cover_url'] ?? null, 'revision' => (int) $row['revision']];
     }
     public function all(int $user): array
     {
@@ -74,9 +87,18 @@ final class Books
     public function create(int $user, array $input): array
     {
         $id = id($input['id'] ?? null);
+        $kind = $input['kind'] ?? 'book';
+        if (!in_array($kind, ['book', 'manhwa'], true)) throw new LibraryError('Le type de lecture est invalide.', 422, 'invalid_input');
+        $anilist = anilistId($input['anilistId'] ?? null);
+        $image = anilistCover($input['coverUrl'] ?? null);
+        if (($kind === 'book' && ($anilist !== null || $image !== null)) || ($kind === 'manhwa' && (!empty($input['workKey']) || !empty($input['editionKey']) || isset($input['coverId'])))) throw new LibraryError('Les références du catalogue ne correspondent pas au type de lecture.', 422, 'invalid_input');
         $values = [$user, $id, text($input['title'] ?? null, 200, 'Le titre'), text($input['author'] ?? null, 200, 'Le nom de l’auteur'), date($input['date'] ?? null), text($input['note'] ?? '', 2000, 'Le souvenir', false), key($input['workKey'] ?? null, 'work'), key($input['editionKey'] ?? null, 'edition'), coverId($input['coverId'] ?? null), rating($input['rating'] ?? null)];
         // Une nouvelle tentative réseau utilise le même identifiant et ne crée pas de doublon.
         $sql = 'INSERT INTO library_books (user_id,id,title,author,finished_on,note,work_key,edition_key,cover_id,rating) VALUES (?,?,?,?,?,?,?,?,?,?) ';
+        if ($kind === 'manhwa') {
+            $sql = 'INSERT INTO library_books (user_id,id,title,author,finished_on,note,work_key,edition_key,cover_id,rating,kind,anilist_id,cover_url) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?) ';
+            array_push($values, $kind, $anilist, $image);
+        }
         $sql .= $this->db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'ON CONFLICT(user_id,id) DO NOTHING' : 'ON DUPLICATE KEY UPDATE id = VALUES(id)';
         $this->db->prepare($sql)->execute($values);
         $row = $this->find($user, $id, true);
@@ -195,6 +217,32 @@ function normalizeEditions(array $data, string $work, int $offset): array
     return ['editions' => $editions, 'total' => $total, 'nextOffset' => $more ? $offset + $count : null];
 }
 
+function normalizeManhwa(array $response): array
+{
+    $media = $response['data']['Page']['media'] ?? null;
+    if (!empty($response['errors']) || !is_array($media) || !array_is_list($media)) throw new LibraryError('La réponse AniList n’a pas pu être lue. Réessaie dans un instant.');
+    $result = []; $seen = [];
+    foreach (array_slice($media, 0, 12) as $entry) {
+        if (!is_array($entry) || ($entry['countryOfOrigin'] ?? null) !== 'KR' || ($entry['type'] ?? null) !== 'MANGA' || ($entry['isAdult'] ?? true) !== false) continue;
+        try {
+            $id = anilistId($entry['id'] ?? null);
+            if ($id === null || isset($seen[$id])) continue;
+            $title = ($entry['title']['english'] ?? null) ?: (($entry['title']['romaji'] ?? null) ?: ($entry['title']['native'] ?? null));
+            $authors = [];
+            foreach ($entry['staff']['edges'] ?? [] as $edge) {
+                if (!is_array($edge) || !preg_match('/story|art|original creator|author/i', $edge['role'] ?? '')) continue;
+                $name = $edge['node']['name']['full'] ?? null;
+                if (is_string($name) && trim($name) !== '') $authors[] = trim($name);
+            }
+            // Une image absente conserve la même couverture typographique que les livres.
+            try { $image = anilistCover($entry['coverImage']['extraLarge'] ?? $entry['coverImage']['large'] ?? null); } catch (LibraryError) { $image = null; }
+            $result[] = ['kind' => 'manhwa', 'anilistId' => $id, 'title' => text($title, 200, 'Le titre'), 'author' => text(implode(', ', array_slice(array_unique($authors), 0, 3)) ?: 'Auteur non renseigné', 200, 'Le nom de l’auteur'), 'coverUrl' => $image, 'workKey' => null, 'editionKey' => null, 'coverId' => null];
+            $seen[$id] = true;
+        } catch (LibraryError) { continue; }
+    }
+    return $result;
+}
+
 final class Catalog
 {
     private ?\Closure $transport;
@@ -205,6 +253,13 @@ final class Catalog
         if (preg_match_all('/./us', $query) < 2) throw new LibraryError('Saisis au moins deux caractères.', 422, 'invalid_input');
         $url = 'https://openlibrary.org/search.json?' . http_build_query(['q' => $query, 'lang' => 'fr', 'limit' => 12, 'fields' => 'key,title,author_name,cover_i,cover_edition_key,editions'], '', '&', PHP_QUERY_RFC3986);
         return $this->cached('fr:v2:' . strtolower($query), $url, normalizeSearch(...));
+    }
+    public function manhwa(string $query): array
+    {
+        $query = text($query, 160, 'La recherche');
+        if (preg_match_all('/./us', $query) < 2) throw new LibraryError('Saisis au moins deux caractères.', 422, 'invalid_input');
+        $payload = ['query' => 'query ($search: String!) { Page(page: 1, perPage: 12) { media(search: $search, type: MANGA, countryOfOrigin: "KR", format_in: [MANGA, ONE_SHOT], isAdult: false, sort: SEARCH_MATCH) { id type countryOfOrigin isAdult title { english romaji native } coverImage { extraLarge large } staff(perPage: 25) { edges { role node { name { full } } } } } } }', 'variables' => ['search' => $query]];
+        return $this->cached('anilist:v1:' . strtolower($query), 'https://graphql.anilist.co', normalizeManhwa(...), $payload);
     }
     public function editions(string $work, int $offset = 0, string $group = 'all'): array
     {
@@ -239,7 +294,7 @@ final class Catalog
         if ($group === 'other') $result['nextGroup'] = $result['nextOffset'] === null ? null : 'other';
         return $result;
     }
-    private function cached(string $cacheKey, string $url, callable $normalize): array
+    private function cached(string $cacheKey, string $url, callable $normalize, ?array $payload = null): array
     {
         if (!is_dir($this->directory) && !@mkdir($this->directory, 0700, true) && !is_dir($this->directory)) throw new LibraryError('Le catalogue ne peut pas être ouvert pour le moment.');
         $file = $this->directory . '/' . hash('sha256', $cacheKey) . '.json';
@@ -249,11 +304,17 @@ final class Catalog
         try {
             $cached = $this->read($file); if ($cached !== null) return $cached;
             rewind($lock); $last = (float) stream_get_contents($lock);
-            $wait = 1.1 - (microtime(true) - $last);
-            if ($wait > 0) usleep((int) ceil(min($wait, 1.1) * 1000000));
+            $interval = $payload === null ? 1.1 : 2.1;
+            $wait = $interval - (microtime(true) - $last);
+            if ($wait > $interval + 1) throw new LibraryError('Le catalogue reçoit trop de demandes. Réessaie dans quelques instants.', 429, 'rate_limited', (int) ceil($wait));
+            if ($wait > 0) usleep((int) ceil(min($wait, $interval) * 1000000));
             ftruncate($lock, 0); rewind($lock); fwrite($lock, (string) microtime(true)); fflush($lock);
-            $data = $this->transport ? ($this->transport)($url) : $this->download($url);
-            if (!is_array($data)) throw new LibraryError('La recherche Open Library est momentanément indisponible.');
+            try { $data = $this->transport ? ($this->transport)($url, $payload) : $this->download($url, $payload); }
+            catch (LibraryError $error) {
+                if ($error->status === 429) { ftruncate($lock, 0); rewind($lock); fwrite($lock, (string) (microtime(true) + max(60, $error->retryAfter))); fflush($lock); }
+                throw $error;
+            }
+            if (!is_array($data)) throw new LibraryError('La recherche est momentanément indisponible.');
             $result = $normalize($data);
             $temporary = $file . '.' . bin2hex(random_bytes(5)) . '.tmp';
             if (@file_put_contents($temporary, json_encode($result, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), LOCK_EX) === false || !@rename($temporary, $file)) { @unlink($temporary); throw new LibraryError('Le catalogue ne peut pas être mis en cache pour le moment.'); }
@@ -268,16 +329,22 @@ final class Catalog
         $data = json_decode((string) @file_get_contents($file), true);
         return is_array($data) ? $data : null;
     }
-    private function download(string $url): array
+    private function download(string $url, ?array $payload = null): array
     {
+        $provider = $payload === null ? 'Open Library' : 'AniList';
         if (!function_exists('curl_init')) throw new LibraryError('La recherche de livres nécessite l’extension cURL sur le serveur. La saisie manuelle reste disponible.');
-        $curl = curl_init($url); $body = '';
+        $curl = curl_init($url); $body = ''; $retryAfter = 60;
         curl_setopt_array($curl, [CURLOPT_RETURNTRANSFER => false, CURLOPT_FOLLOWLOCATION => false, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 15, CURLOPT_USERAGENT => 'MelazBibliotheque/1.0 (+https://melaz.fr)', CURLOPT_HTTPHEADER => ['Accept: application/json'], CURLOPT_WRITEFUNCTION => static function ($handle, string $chunk) use (&$body): int { if (strlen($body) + strlen($chunk) > 2097152) return 0; $body .= $chunk; return strlen($chunk); }]);
+        if ($payload !== null) curl_setopt_array($curl, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => json_encode($payload, JSON_THROW_ON_ERROR), CURLOPT_HTTPHEADER => ['Accept: application/json', 'Content-Type: application/json']]);
+        curl_setopt($curl, CURLOPT_HEADERFUNCTION, static function ($handle, string $header) use (&$retryAfter): int {
+            if (preg_match('/^Retry-After:\s*(\d+)/i', $header, $match)) $retryAfter = max(60, min(86400, (int) $match[1]));
+            return strlen($header);
+        });
         $ok = curl_exec($curl); $status = (int) curl_getinfo($curl, CURLINFO_RESPONSE_CODE); curl_close($curl);
-        if ($status === 429) throw new LibraryError('Open Library reçoit trop de demandes. Réessaie dans quelques instants.', 429, 'rate_limited');
-        if ($ok === false || $status !== 200) throw new LibraryError('Open Library est momentanément indisponible. Réessaie ou ajoute le livre manuellement.');
-        try { $data = json_decode($body, true, 32, JSON_THROW_ON_ERROR); } catch (\JsonException) { throw new LibraryError('La réponse Open Library n’a pas pu être lue.'); }
-        if (!is_array($data)) throw new LibraryError('La réponse Open Library n’a pas pu être lue.');
+        if ($status === 429) throw new LibraryError($provider . ' reçoit trop de demandes. Réessaie dans quelques instants.', 429, 'rate_limited', $retryAfter);
+        if ($ok === false || $status !== 200) throw new LibraryError($provider . ' est momentanément indisponible. Réessaie ou utilise la saisie manuelle.');
+        try { $data = json_decode($body, true, 32, JSON_THROW_ON_ERROR); } catch (\JsonException) { throw new LibraryError('La réponse ' . $provider . ' n’a pas pu être lue.'); }
+        if (!is_array($data)) throw new LibraryError('La réponse ' . $provider . ' n’a pas pu être lue.');
         return $data;
     }
 }

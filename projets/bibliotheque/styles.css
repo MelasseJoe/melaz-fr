@@ -47,6 +47,12 @@
 #bibliotheque .cl-fallback-title{font:500 clamp(16px,20cqw,36px)/1.02 'Playfair Display',serif;letter-spacing:-.5px;z-index:1;overflow-wrap:anywhere}
 #bibliotheque .cl-cover-fallback:after{content:'';position:absolute;width:63%;height:32%;left:22%;bottom:13%;border:1px solid currentColor;opacity:.45;transform:rotate(-8deg)}
 #bibliotheque .cl-cover-fallback:before{content:'';position:absolute;width:55%;height:27%;left:26%;bottom:15%;border:1px solid currentColor;opacity:.25;transform:rotate(8deg)}
+#bibliotheque .cl-book--manhwa{--ratio:.675;border-radius:6px;overflow:hidden;box-shadow:0 5px 15px #200b1738}
+#bibliotheque .cl-book--manhwa .cl-book-image{object-fit:cover}
+#bibliotheque .cl-book--manhwa:before{content:none}
+#bibliotheque .cl-book--manhwa:after{background:none;border:1px solid #ffffff25}
+#bibliotheque .cl-book--manhwa .cl-cover-fallback{background-image:none}
+#bibliotheque .cl-book--manhwa .cl-cover-fallback:before,#bibliotheque .cl-book--manhwa .cl-cover-fallback:after{content:none}
 #bibliotheque .cl-plank{height:22px;position:relative;z-index:4}
 #bibliotheque .cl-plank:before{content:'';position:absolute;left:0;right:0;top:0;height:9px;border-radius:1px;background:linear-gradient(180deg,#d9bd7b 0%,#f0d69a 18%,#ae8c50 38%,#886636 90%,#72502c 100%);box-shadow:0 12px 18px -1px var(--shelf-shadow),inset 0 1px 0 #f2daa7}
 #bibliotheque .cl-plank:after{content:'';position:absolute;left:9%;right:9%;top:8px;height:17px;background:linear-gradient(90deg,#886636 0,#c9a66b 5px,transparent 5px,transparent calc(100% - 5px),#886636 calc(100% - 5px),#c9a66b 100%);filter:drop-shadow(2px 3px 2px #200b1740)}
@@ -141,6 +147,9 @@
 #bibliotheque .cl-source{display:block;color:var(--sub);font-size:12px;margin-top:26px}
 #bibliotheque .cl-search-page{padding-top:28px}
 #bibliotheque .cl-search-page h1{font-size:clamp(36px,4.8cqw,48px);letter-spacing:-1.5px;margin-bottom:30px}
+#bibliotheque .cl-catalog-choice{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:26px}
+#bibliotheque .cl-catalog-choice button{min-height:44px;padding:9px 18px;border:1px solid #faecda40;border-radius:4px;background:transparent;color:var(--sub);font:inherit;font-size:14px}
+#bibliotheque .cl-catalog-choice button[aria-pressed="true"]{background:#faecda;color:#542838;border-color:#faecda}
 #bibliotheque .cl-search-form{display:flex;gap:12px;align-items:flex-end;max-width:680px}
 #bibliotheque .cl-search-form .cl-label{flex:1;margin:0;min-width:0}
 #bibliotheque .cl-search-form button{flex:none}

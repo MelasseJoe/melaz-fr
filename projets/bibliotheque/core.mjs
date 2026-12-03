@@ -6,6 +6,9 @@ export function editionLanguageGroup(edition) {
 }
 export function coverURL(book, size = 'M') {
   if (!['S', 'M', 'L'].includes(size)) return null;
+  if (book.kind === 'manhwa') {
+    return /^https:\/\/s4\.anilist\.co\/file\/anilistcdn\/media\/manga\/cover\/(?:small|medium|large)\/[A-Za-z0-9._-]+\.(?:jpg|jpeg|png|webp)$/.test(book.coverUrl || '') ? book.coverUrl : null;
+  }
   if (/^\/books\/OL[0-9]+M$/.test(book.editionKey || '')) {
     return `https://covers.openlibrary.org/b/olid/${book.editionKey.slice(7)}-${size}.jpg?default=false`;
   }

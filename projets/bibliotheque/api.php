@@ -20,7 +20,10 @@ try {
         if ($action === 'list') respond(200, ['books' => (new Bibliotheque\Books(HubAuth\database()))->all($user['id']), 'today' => Bibliotheque\today()]);
         if ($action === 'search') {
             $query = Bibliotheque\text($_GET['q'] ?? '', 160, 'La recherche');
+            $kind = $_GET['kind'] ?? 'book';
+            if (!is_string($kind) || !in_array($kind, ['book', 'manhwa'], true)) throw new Bibliotheque\LibraryError('Le type de recherche est invalide.', 422, 'invalid_input');
             $directory = getenv('LIBRARY_CACHE_DIR') ?: dirname(__DIR__, 3) . '/.open-library-cache';
+            if ($kind === 'manhwa') respond(200, ['books' => (new Bibliotheque\Catalog($directory . '/anilist'))->manhwa($query)]);
             respond(200, ['books' => (new Bibliotheque\Catalog($directory))->search($query)]);
         }
         if ($action === 'editions') {
@@ -43,10 +46,13 @@ try {
     }
     throw new Bibliotheque\LibraryError('Action inconnue.', 404, 'not_found');
 } catch (Bibliotheque\LibraryError | HubAuth\AuthError $error) {
-    if ($error->status === 429) header('Retry-After: 2');
+    if ($error->status === 429) header('Retry-After: ' . ($error instanceof Bibliotheque\LibraryError ? $error->retryAfter : 2));
     respond($error->status, ['error' => $error->getMessage(), 'code' => $error instanceof Bibliotheque\LibraryError ? $error->kind : 'forbidden']);
 } catch (Throwable $error) {
     error_log('Bibliotheque: ' . get_class($error));
+    if ($error instanceof PDOException && in_array((string) $error->getCode(), ['42S22', 'HY000'], true) && preg_match('/\b(kind|anilist_id|cover_url)\b/', $error->getMessage())) {
+        respond(503, ['error' => 'L’ajout de manhwa nécessite la mise à jour de la base. Importe projets/bibliotheque/upgrade-manhwa.sql.', 'code' => 'setup_required']);
+    }
     if ($error instanceof PDOException && in_array((string) $error->getCode(), ['42S22', 'HY000'], true) && str_contains($error->getMessage(), 'rating')) {
         respond(503, ['error' => 'La notation nécessite la mise à jour de la base. Importe projets/bibliotheque/upgrade-rating.sql.', 'code' => 'setup_required']);
     }

@@ -21,6 +21,10 @@ La migration ajoute `rating DECIMAL(2,1) DEFAULT NULL` à `library_books`. Les l
 
 ## Utilisation
 
+- **Ajouter un manhwa** : dans l’écran d’ajout, choisis « Manhwa », puis recherche un titre sur AniList. Le titre, les auteurs et l’image viennent du catalogue ; titre et auteurs restent corrigeables. La note personnelle et la date de fin se renseignent comme pour un livre. Une série correspond à une fiche, sans gestion des chapitres ni des tomes. La saisie manuelle reste disponible.
+- Les manhwa et les livres partagent les mêmes étagères, le même tri par date, les mêmes animations et les mêmes commandes de modification, retrait et annulation. Le lien de source d’un manhwa ouvre sa fiche AniList.
+- Les manhwa ont une couverture plate, aux coins légèrement arrondis, sans reliure ni pages apparentes. Ce traitement s’applique aux résultats de recherche, à l’ajout, aux étagères et à la fiche ouverte, y compris pendant les animations et lorsqu’une image manque.
+
 - **Ajouter un livre** : recherche par titre, auteur ou ISBN, puis choix du résultat, date de fin et note facultative en marque-pages. Le titre et l’auteur restent corrigeables avant l’ajout.
 - **Saisie manuelle** : disponible si un livre manque au catalogue ou si Open Library est indisponible. Une couverture typographique prend la place d’une image absente.
 - **Ouvrir un livre** : grande couverture, date et note modifiables. Chaque changement de date ou de note est enregistré automatiquement, sans quitter la fiche.
@@ -39,3 +43,13 @@ Les réponses publiques sont mises en cache 24 h dans **`.open-library-cache` au
 Un User-Agent identifie l’application et son URL publique. Le plafond conservateur d’une requête/seconde est utilisé ; pour une utilisation régulière plus importante, l’en-tête doit aussi préciser un contact réel suivant les consignes Open Library. Aucun contact personnel n’est inventé par le code.
 
 Documentation vérifiée le 4 novembre 2026 : [recherche](https://openlibrary.org/dev/docs/api/search), [couvertures](https://openlibrary.org/dev/docs/api/covers), [bon usage et limites](https://openlibrary.org/developers/api).
+
+## Mise à jour d’une bibliothèque existante : manhwa
+
+Importe une seule fois `projets/bibliotheque/upgrade-manhwa.sql` dans la base du hub avant de transférer cette version. Il ajoute `kind` (livre par défaut), `anilist_id` et `cover_url` sans modifier les lectures existantes. Pour une nouvelle installation, `schema.sql` contient déjà ces colonnes. Aucun import distant n’est exécuté automatiquement. Sans cette migration, les livres restent utilisables et l’ajout d’un manhwa indique le fichier à importer.
+
+La recherche AniList passe par PHP et `https://graphql.anilist.co`, sans compte ni clé. Elle est déclenchée uniquement à la validation de la recherche : douze résultats maximum, type MANGA, formats MANGA ou ONE_SHOT, origine KR, contenus adultes exclus. Les contributeurs crédités au scénario, dessin ou œuvre originale sont conservés comme auteurs. La note du catalogue n’est pas reprise : la note de lecture est personnelle.
+
+Le cache public AniList est séparé dans `.open-library-cache/anilist`, pour 24 h. Les requêtes sortantes sont espacées d’au moins 2,1 secondes par site (plafond conservateur de 30/minute). Un refus 429 suspend les appels avant de proposer de réessayer ; aucune tentative automatique n’est faite. Les couvertures sont chargées directement depuis le chemin de couvertures manga autorisé de `s4.anilist.co`, avec le même repli typographique que les livres.
+
+Conditions vérifiées le 3 décembre 2026 : [API et authentification](https://docs.anilist.co/guide/auth/), [limites](https://docs.anilist.co/guide/rate-limiting), [conditions d’utilisation](https://docs.anilist.co/guide/terms-of-use). L’intégration ne constitue pas un accord d’AniList pour exploiter un service concurrent de listes ou de suivi ; cette restriction reste applicable.

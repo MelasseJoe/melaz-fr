@@ -1,11 +1,11 @@
 <?php
 declare(strict_types=1);
-require __DIR__ . '/../hub-projet/projets/bibliotheque/lib.php';
+require __DIR__ . '/../projets/bibliotheque/lib.php';
 use Bibliotheque\LibraryError;
 function check(bool $ok, string $label): void { if (!$ok) throw new RuntimeException('FAIL: ' . $label); echo 'PASS: ' . $label . "\n"; }
 function rejects(callable $call, int $status, string $label): void { try { $call(); } catch (LibraryError $e) { check($e->status === $status, $label); return; } throw new RuntimeException('FAIL: ' . $label); }
 $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
-$db->exec('CREATE TABLE library_books (user_id INTEGER, id TEXT, title TEXT, author TEXT, finished_on TEXT, note TEXT, rating NUMERIC DEFAULT NULL, work_key TEXT, edition_key TEXT, cover_id INTEGER, revision INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT DEFAULT NULL, PRIMARY KEY(user_id,id))');
+$db->exec('CREATE TABLE library_books (user_id INTEGER, id TEXT, title TEXT, author TEXT, finished_on TEXT, note TEXT, rating NUMERIC DEFAULT NULL, work_key TEXT, edition_key TEXT, cover_id INTEGER, kind TEXT DEFAULT "book", anilist_id INTEGER DEFAULT NULL, cover_url TEXT DEFAULT NULL, revision INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT DEFAULT NULL, PRIMARY KEY(user_id,id))');
 $repo = new Bibliotheque\Books($db);
 $input = ['id' => str_repeat('a',32), 'title' => 'L’Étranger', 'author' => 'Albert Camus', 'date' => '2025-02-28', 'note' => 'Une lecture.', 'workKey' => '/works/OL14933414W', 'editionKey' => '/books/OL12345M', 'coverId' => 12345, 'user_id' => 2];
 $book = $repo->create(1,$input);

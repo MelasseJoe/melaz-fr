@@ -31,3 +31,11 @@ test('une édition conserve sa propre couverture face à un ancien CoverID diff�
 test('les titres et souvenirs sont rendus comme du texte, pas comme du HTML',()=>{
  assert.equal(escapeHTML('<img src=x onerror="alert(1)"> & \'x\''),'&lt;img src=x onerror=&quot;alert(1)&quot;&gt; &amp; &#39;x&#39;');
 });
+test('les couvertures manhwa sont limitées au CDN manga AniList',()=>{
+ const url='https://s4.anilist.co/file/anilistcdn/media/manga/cover/large/bx105398-b673Vt5ZSuz3.jpg';
+ assert.equal(coverURL({kind:'manhwa',coverUrl:url},'L'),url);
+ for(const coverUrl of [null,'https://evil.example/cover.jpg',url+'?x=1',url.replace('s4.anilist.co','s4.anilist.co.evil.example'),url.replace('/manga/','/anime/'),'javascript:alert(1)']) assert.equal(coverURL({kind:'manhwa',coverUrl}),null);
+ assert.equal(coverURL({kind:'book',coverUrl:url}),null);
+ const books=[{id:'a',kind:'book',date:'2025-01-01'},{id:'b',kind:'manhwa',date:'2025-02-01'}];
+ assert.deepEqual(bookRows(books,2)[0].map(b=>b.id),['b','a']);
+});
