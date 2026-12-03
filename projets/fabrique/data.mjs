@@ -1,0 +1,103 @@
+// Catalogue commun au moteur, à l'interface et aux simulations. Aucun accès au DOM.
+export const VERSION = 1;
+export const MACHINES = [
+  ['moule', 'Moule en silicone', 'Les premiers bonbons, un à un.', 15, .12, 0, 0],
+  ['doseuse', 'Doseuse', 'Une dose parfaite à chaque passage.', 120, 1, 60, 0],
+  ['cuiseur', 'Cuiseur à sucre', 'La bonne température, sans surveillance.', 1400, 9, 600, 0],
+  ['enrobeuse', 'Enrobeuse', 'Une fine couche qui change tout.', 18000, 75, 8000, 0],
+  ['ligne', 'Ligne de fabrication', 'Tout un atelier se met au travail.', 300000, 620, 150000, 0],
+  ['atelier', 'Atelier autonome', 'Du mélange au papier qui se referme.', 6e6, 6000, 3e6, 0],
+  ['manufacture', 'Manufacture', 'Les commandes arrivent de toute la région.', 1.8e8, 70000, 9e7, 0],
+  ['usine', 'Grande usine', 'Une petite ville de confiseurs.', 7e9, 950000, 3e9, 0],
+  ['complexe', 'Complexe sucrier', 'Plusieurs usines, une même recette.', 3.5e11, 1.5e7, 1.5e11, 0],
+  ['reseau', 'Réseau continental', 'Des bonbons à chaque coin du continent.', 2.4e13, 2.8e8, 1e13, 0],
+  ['groupe', 'Groupe mondial', 'Les recettes voyagent partout.', 2.2e15, 6e9, 1e15, 1],
+  ['orbitale', 'Confiserie orbitale', 'La cuisson en apesanteur.', 3e18, 1.6e12, 1e18, 2],
+  ['lunaire', 'Manufacture lunaire', 'Une douceur à la lumière de la Terre.', 6e21, 6e14, 2e21, 4],
+  ['stellaire', 'Réseau stellaire', 'Des recettes qui traversent les étoiles.', 2e25, 4e17, 8e24, 8],
+  ['temporelle', 'Fabrique des époques', 'Tous les âges ont leur confiserie.', 1e30, 5e21, 4e29, 12],
+  ['infinie', 'Fabrique des possibles', 'Une nouvelle idée dans chaque monde.', 1e36, 1e27, 4e35, 20],
+].map(([id, name, description, cost, rate, unlock, marks], index) => ({id, name, description, cost, rate, unlock, marks, index}));
+
+export const RECIPES = [
+  ['classique', 'Le classique', 'Un bonbon tout simple. Le début de tout.', 0, 0, 1, 1, 1, 1, '#b34565'],
+  ['fraise', 'Fraise tendre', 'Production +20 %. Clics −20 %.', 15, 5, 1.2, .8, 1, 1, '#c43d62'],
+  ['citron', 'Citron vif', 'Clics ×3. Production −10 %.', 30, 12, .9, 3, 1, 1, '#b57b0d'],
+  ['menthe', 'Menthe fraîche', 'Idées +60 %. Production −15 %.', 80, 25, .85, 1, 1.6, 1, '#258270'],
+  ['caramel', 'Caramel lent', 'Production +55 %. Idées −30 %.', 220, 60, 1.55, .8, .7, 1, '#ac6129'],
+  ['cassis', 'Cassis voyageur', 'Essences +60 %. Production −10 %.', 600, 160, .9, 1, 1, 1.6, '#79519d'],
+  ['orange', 'Orange savante', 'Idées ×2. Clics −50 %.', 1600, 420, 1, .5, 2, 1, '#c36520'],
+  ['framboise', 'Framboise royale', 'Production ×2. Essences −25 %.', 5000, 1200, 2, 1, 1, .75, '#b02c59'],
+  ['reglisse', 'Réglisse profonde', 'Essences ×2, idées +25 %. Production −20 %.', 18000, 4000, .8, 1, 1.25, 2, '#5e536d'],
+  ['praline', 'Praliné précieux', 'Production ×3. Idées −50 %.', 75000, 15000, 3, 1, .5, 1, '#96634d'],
+  ['aurore', 'Aurore boréale', 'Production ×2, idées ×2, essences +25 %.', 400000, 60000, 2, 1, 2, 1.25, '#417c9a'],
+  ['etoile', 'Poussière d’étoile', 'Production ×4, clics ×4, idées +50 %.', 3e6, 300000, 4, 4, 1.5, 1.5, '#8557a0'],
+].map(([id, name, description, ideas, essences, production, click, science, expedition, color], index) => ({id, name, description, ideas, essences, production, click, science, expedition, color, index}));
+
+export const RESEARCH = [
+  ['cuisson', 'Cuisson précise', 'Production ×1,18 par niveau.', 200, 8, 1.18, 60],
+  ['gestes', 'Gestes de confiseur', 'Bonbons au clic ×1,4 par niveau.', 100, 5, 1.4, 40],
+  ['laboratoire', 'Carnet de laboratoire', 'Idées ×1,2 par niveau.', 1000, 20, 1.2, 50],
+  ['logistique', 'Logistique', 'Expéditions 3 % plus rapides par niveau. Niveau 3 : achats automatiques.', 4000, 40, 1, 25],
+  ['achats', 'Achats groupés', 'Prix des machines −1 % par niveau.', 15000, 70, 1, 40],
+  ['aromes', 'Extraction d’arômes', 'Essences ×1,15 par niveau.', 50000, 120, 1.15, 40],
+].map(([id, name, description, cost, ideas, multiplier, max], index) => ({id, name, description, cost, ideas, multiplier, max, index}));
+
+export const BRANCHES = [
+  {name:'Industrie', description:'Des machines efficaces et des investissements durables.', color:'#ab5367'},
+  {name:'Exploration', description:'Des voyages plus courts, des arômes plus rares.', color:'#397e70'},
+  {name:'Savoir', description:'Transformer une part de la production en découvertes.', color:'#537899'},
+  {name:'Héritage', description:'Reconstruire plus vite à chaque nouvelle recette.', color:'#946c32'},
+  {name:'Automatisation', description:'Décider une fois, puis laisser travailler la fabrique.', color:'#7566a0'},
+  {name:'Maîtrise', description:'Des clics utiles, des collections et des défis.', color:'#a65d36'},
+];
+const talentRows = [
+  ['Cadence', 'Production +12 % par rang.'], ['Séries parfaites', 'Bonus des paliers de machines +8 % par rang.'], ['Négociation', 'Machines 2 % moins chères par rang.'], ['Synergie', 'Production +0,1 % par machine possédée et par rang.'], ['Procédés croisés', 'Production +1 % par niveau de recherche et par rang.'], ['Grande industrie', 'Production ×1,3 par rang.'],
+  ['Itinéraires', 'Expéditions 6 % plus rapides par rang.'], ['Nez fin', 'Essences +25 % par rang.'], ['Équipes', 'Une équipe supplémentaire par rang (2 rangs).'], ['Voyages réguliers', 'Permet de relancer automatiquement les expéditions (1 rang).'], ['Rapports de voyage', 'Chaque expédition rapporte aussi des idées. +50 % par rang.'], ['Route des parfums', 'Essences +5 % par recette découverte et par rang.'],
+  ['Curiosité', 'Idées +20 % par rang.'], ['Méthode', 'Coût des recherches en idées −5 % par rang.'], ['Valorisation', 'La part dédiée à la recherche conserve 10 % de ses bonbons par rang.'], ['Recettes abouties', 'Bonus de production des recettes +10 % par rang.'], ['Dégustation', 'Bonus des maîtrises de recettes +25 % par rang.'], ['Carnet transmis', 'Commencer une Transmission avec 50 idées par rang.'],
+  ['Savoir partagé', 'Savoir-faire des ascensions +12 % par rang.'], ['Capital de départ', 'Commencer avec 100 × 10^(rang−1) bonbons.'], ['Notes conservées', 'Conserver 10 % des niveaux de recherche par rang après une Transmission.'], ['Moules de famille', 'Commencer avec 3 moules et 1 doseuse par rang.'], ['Longue lignée', 'Production +2 % par Transmission (maximum 100), par rang.'], ['Intuition', 'Le savoir-faire croît un peu plus vite avec la production.'],
+  ['Contremaître', 'Débloque les achats automatiques (1 rang).'], ['Réactivité', 'Achats automatiques toutes les 60 / (1 + rang) secondes.'], ['Trésorerie', 'La réserve d’automatisation apporte jusqu’à +8 % de production par rang.'], ['Commandes groupées', 'Les automates peuvent acheter 10 machines de plus par passage et par rang.'], ['Consignes', 'Conserver la répartition de recherche après une Transmission (1 rang).'], ['Routine', 'Conserver l’activation des automates après une Transmission (1 rang).'],
+  ['Main experte', 'Bonbons au clic +50 % par rang.'], ['Coup de pouce', 'Chaque clic produit aussi 0,2 % de la production par seconde, par rang.'], ['Expérience', 'La pratique du clic améliore légèrement toute la production.'], ['Négociant', 'Récompenses des commandes +20 % par rang.'], ['Persévérance', 'Bonus de production des défis renforcés de 5 % par rang.'], ['Polyvalence', 'Production +3 % par recette découverte et par rang.'],
+];
+export const TALENTS = talentRows.map(([name, description], index) => ({index, name, description, branch:Math.floor(index / 6), tier:index % 6, max:index === 8 ? 2 : [9,24,28,29].includes(index) ? 1 : 5}));
+
+export const DESTINATIONS = [
+  ['Verger voisin', 'Les premiers fruits et leurs arômes.', 900, 1500, 3, 0],
+  ['Marché aux épices', 'Des parfums qui donnent des idées.', 3600, 30000, 15, 1000],
+  ['Vallée des agrumes', 'Une récolte vive et généreuse.', 14400, 1e6, 80, 100000],
+  ['Îles vanillées', 'Une longue traversée, un parfum précieux.', 43200, 1e8, 350, 1e7],
+  ['Jardins de nuit', 'Des fleurs que l’on ne voit qu’au clair de lune.', 86400, 1e11, 1500, 1e10],
+  ['Serres des étoiles', 'Les arômes les plus lointains.', 259200, 1e16, 10000, 1e15],
+].map(([name, description, seconds, cost, reward, unlock], index) => ({name, description, seconds, cost, reward, unlock, index}));
+
+export const RELICS = [
+  ['Moule ancien', 'production', .04], ['Cuillère de cuivre', 'clic', .12], ['Carnet taché', 'idées', .08], ['Flacon de voyage', 'essences', .08],
+  ['Balance juste', 'prix', .012], ['Boussole sucrée', 'vitesse', .025], ['Ruban de fête', 'production', .04], ['Presse à fleurs', 'idées', .08],
+  ['Boîte en fer', 'héritage', .06], ['Sachet de graines', 'essences', .08], ['Tampon d’atelier', 'clic', .12], ['Étoile en sucre', 'production', .06],
+].map(([name, effect, power], index) => ({name, effect, power, index, cost:20 * 2.6 ** index, max:10}));
+
+export const CHALLENGES = [
+  ['Sans les mains', 'Les clics ne produisent rien. Un premier moule est prêté.', 1e7],
+  ['Petit atelier', 'Maximum 25 machines au total.', 5e6],
+  ['À l’ancienne', 'Recherches et idées désactivées.', 2e7],
+  ['Le goût du classique', 'Recette classique uniquement.', 5e7],
+  ['Sans contremaître', 'Achats automatiques désactivés.', 2e7],
+  ['Production mesurée', 'Toutes les machines produisent dix fois moins.', 1e7],
+].map(([name, description, target], index) => ({name, description, target, index, max:5}));
+
+export const BRAND_UPGRADES = [
+  ['Signature', 'Production ×1,5 par niveau.'], ['Institut', 'Idées ×1,4 par niveau.'], ['Comptoirs', 'Essences ×1,4 par niveau.'],
+  ['Réputation', 'Savoir-faire +20 % par niveau.'], ['Franchise', 'Commencer les nouvelles parties avec 5 moules par niveau.'], ['Implantation', 'Double la portée des marques pour débloquer les machines avancées.'],
+].map(([name, description], index) => ({name, description, index, max:20}));
+export const STAR_UPGRADES = [
+  {name:'Abondance', description:'Production ×2 par niveau.', index:0, max:20},
+  {name:'Mémoire', description:'Savoir-faire et marques ×1,5 par niveau.', index:1, max:20},
+  {name:'Harmonie', description:'Idées et essences ×1,6 par niveau.', index:2, max:20},
+];
+export const POLICIES = [
+  {name:'Équilibre', description:'Une fabrique polyvalente.', production:1, science:1, expedition:1, click:1},
+  {name:'Grandes séries', description:'Production +25 %, idées −35 %.', production:1.25, science:.65, expedition:1, click:1},
+  {name:'Laboratoire', description:'Idées +60 %, production −20 %.', production:.8, science:1.6, expedition:1, click:1},
+  {name:'Maison d’exploration', description:'Essences +50 %, production −15 %.', production:.85, science:1, expedition:1.5, click:1},
+];
+export const MILESTONES = [10,25,50,100,200,400,800];

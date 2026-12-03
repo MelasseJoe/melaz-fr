@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#fff8fa" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#251d28" media="(prefers-color-scheme: dark)">
+  <meta name="description" content="La Fabrique : un bonbon, des idées et toute une histoire à construire. Jeu de gestion avec production pendant l’absence et héritage permanent.">
+  <title>La Fabrique — Melaz</title>
+  <link rel="icon" href="../../assets/favicon.jpg" type="image/jpeg">
+  <link rel="manifest" href="../../manifest.webmanifest">
+  <link rel="apple-touch-icon" sizes="180x180" href="../../assets/pwa/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Melaz">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="../../assets/pwa.css?v=20261102-1">
+  <script defer src="../../assets/pwa.js?v=20261102-1"></script>
+  <link rel="stylesheet" href="../../assets/fonts.css">
+  <link rel="stylesheet" href="../../assets/auth/session.css?v=20261113-alignment-1">
+  <script defer src="../../assets/auth/session.js?v=20261102-remember-1"></script>
+  <link rel="stylesheet" href="styles.css?v=20261203-rotation-auto-3">
+  <script type="module" src="app.mjs?v=20261203-rotation-auto-3"></script>
+</head>
+<body>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="candy" viewBox="0 0 220 160">
+      <path d="M65 64 21 41l6 36-9 38 48-23M155 64l44-23-6 36 9 38-48-23" fill="var(--wrapper,#f0bbcc)" stroke="var(--accent,#ad365e)" stroke-width="2.5" stroke-linejoin="round"/>
+      <path d="m28 53 24 22-25 23m165-45-24 22 25 23" fill="none" stroke="var(--accent,#ad365e)" stroke-width="2" opacity=".45"/>
+      <rect x="55" y="39" width="110" height="80" rx="33" fill="var(--accent,#ad365e)"/>
+      <path d="M87 40h21l-28 79H66c-3-3-5-7-7-11Zm42 0h21l-28 79h-21Z" fill="#fff8fa" opacity=".88"/>
+      <rect x="55" y="39" width="110" height="80" rx="33" fill="none" stroke="var(--accent,#ad365e)" stroke-width="2.5"/>
+    </symbol>
+  </svg>
+  <div class="app">
+    <header class="topbar">
+      <a href="../../" class="hub-link">Mes projets</a>
+      <nav data-hub-account aria-label="Mon compte"></nav>
+    </header>
+    <main id="game" aria-busy="true">
+      <aside class="workbench" aria-label="Ma fabrique">
+        <div class="brand"><h1>La Fabrique<span class="brand-dot">.</span></h1><p id="chapter">Tout commence par un bonbon</p></div>
+        <div class="candy-stage">
+          <button type="button" class="candy-button" data-action="click" aria-label="Fabriquer un bonbon" disabled>
+            <svg class="candy-fallback" aria-hidden="true" viewBox="0 0 220 160"><use href="#candy"></use></svg>
+          </button>
+          <span class="click-feedback" id="click-feedback" aria-hidden="true"></span>
+          <span class="recipe-label" id="recipe-label">Le classique</span>
+        </div>
+        <div class="stock"><span id="stock">0</span><span>bonbons disponibles</span></div>
+        <p class="production-rate"><strong id="production-rate">0</strong> bonbon/s <span id="click-rate">1 par clic</span></p>
+        <dl class="wallet"><div><dt><span class="resource-icon science">✧</span> Idées</dt><dd id="ideas">0</dd></div><div><dt><span class="resource-icon essence">◇</span> Essences</dt><dd id="essences">0</dd></div></dl>
+        <div class="goal" id="goal"></div>
+        <div class="save-line"><span id="save-status" role="status">Ouverture de la fabrique…</span><button type="button" data-action="sync" class="text-button">Synchroniser</button></div>
+        <button type="button" class="text-button part-button" data-tab="partie">Ma partie et les sauvegardes</button>
+      </aside>
+      <div class="register">
+        <nav class="tabs" aria-label="Les activités de la fabrique">
+          <button type="button" data-tab="atelier" aria-current="page">Atelier</button>
+          <button type="button" data-tab="recherche">Recherche</button>
+          <button type="button" data-tab="recettes">Recettes</button>
+          <button type="button" data-tab="voyages">Voyages</button>
+          <button type="button" data-tab="heritage">Héritage</button>
+          <button type="button" data-tab="carnet">Carnet</button>
+        </nav>
+        <div id="notice" class="notice" role="status" hidden></div>
+        <section id="view" tabindex="-1" aria-label="Atelier"><p class="loading">On ouvre les volets de la confiserie…</p></section>
+      </div>
+    </main>
+    <footer>Une petite fabrique. Beaucoup de possibilités.</footer>
+  </div>
+  <dialog id="game-dialog" aria-labelledby="dialog-title"><h2 id="dialog-title"></h2><div id="dialog-body"></div><div id="dialog-actions" class="dialog-actions"></div></dialog>
+  <input type="file" id="import-file" accept="application/json,.json" hidden>
+  <noscript><p>Active JavaScript pour ouvrir La Fabrique.</p></noscript>
+</body>
+</html>

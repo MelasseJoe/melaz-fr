@@ -6,10 +6,11 @@ Les étapes OVH Starter sont dans `projets/tempo/LISEZ-MOI.md`.
 Entre deux rames utilise PHP 8.1 et cURL pour les transports ; les préférences personnelles utilisent la base commune. Pour ajouter ta clé PRIM, suis `projets/en-route/LISEZ-MOI.md` : le fichier privé `en-route-config.php` se place au-dessus de `www`.
 La bibliothèque réutilise la même base et les comptes existants. Importe une fois le fichier local **`projets/bibliotheque/schema.sql`**, puis transfère les fichiers à jour. Open Library fournit la recherche et les couvertures, sans nouvelle clé. Voir `projets/bibliotheque/LISEZ-MOI.md`.
 Le quatrième carnet ouvre **À tête reposée**, le carnet de tâches vert sauge. Si la base ne contient pas encore les listes, importe **`projets/plateaux/migration-listes.sql`**. Importe ensuite **`projets/plateaux/migration-ordre.sql`** avant de déployer le tri par appui long. Les tâches sans liste apparaissent dans **Rappels**, avec leur priorité et leur état. Voir `projets/plateaux/LISEZ-MOI.md`.
+Le cinquième carnet ouvre **La Fabrique**, un jeu de gestion de bonbons avec progression pendant l'absence, ascensions, recherche, voyages et arbre de talents. Il réutilise les comptes et `hub_user_settings` : aucune migration SQL supplémentaire. Transférer aussi les fichiers communs indiqués dans `projets/fabrique/LISEZ-MOI.md` pour activer le carnet et protéger ses routes.
 
 ## Première installation de la connexion
 
-Importe `auth/schema.sql` dans la même base que Tempo. Si tu as déjà des séances, crée leur propriétaire avec **id = 1** en suivant **`auth/LISEZ-MOI.md`**. Le fichier privé `tempo-config.php` est réutilisé automatiquement. La page `login.php` permet aux utilisateurs de créer un compte et d’ouvrir leur espace personnel dans chacun des quatre projets.
+Importe `auth/schema.sql` dans la même base que Tempo. Si tu as déjà des séances, crée leur propriétaire avec **id = 1** en suivant **`auth/LISEZ-MOI.md`**. Le fichier privé `tempo-config.php` est réutilisé automatiquement. La page `login.php` permet aux utilisateurs de créer un compte et d’ouvrir leur espace personnel dans chacun des cinq projets.
 
 ## Transférer le site
 
@@ -29,9 +30,9 @@ Ouvre `projets.js` avec un éditeur de texte. Chaque entrée définit un carnet 
 
 - `title` : nom sous le carnet.
 - `description` : texte secondaire.
-- `icon` : `sparkles`, `braces`, `orbit`, `plus`, `waves`, `ellipsis`, `dumbbell` ou `ticket`.
+- `icon` : `sparkles`, `braces`, `orbit`, `plus`, `waves`, `ellipsis`, `dumbbell`, `ticket` ou `candy`.
 - `url` : `null` pour un emplacement à venir ; un chemin relatif (`./projets/mon-outil/`) ou une adresse HTTPS pour ouvrir un projet dans le même onglet.
-- `cover` : `'tempo'` applique la couverture graphite et menthe avec calendrier et haltère ; `'en-route'` applique les tons lin et café ; `'bibliotheque'` applique les tons bordeaux et laiton. Sans cette propriété, le carnet classique est conservé.
+- `cover` : `'tempo'` applique la couverture graphite et menthe avec calendrier et haltère ; `'en-route'` applique les tons lin et café ; `'bibliotheque'` applique les tons bordeaux et laiton ; `'plateaux'` applique le carnet sauge ; `'fabrique'` applique le carnet rose de confiseur. Sans cette propriété, le carnet classique est conservé.
 
 Tu peux ajouter ou retirer des entrées : la grille se réorganise automatiquement. Respecte les virgules entre les entrées. Aucun numéro de dossier n’est à renseigner : il est calculé automatiquement.
 

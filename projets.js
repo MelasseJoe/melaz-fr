@@ -8,6 +8,6 @@ window.HUB_PROJECTS = [
   { title: 'Entre deux rames', description: 'Mes prochaines minutes', icon: 'ticket', cover: 'en-route', url: './projets/en-route/' },
   { title: 'Bibliothèque', description: 'Tous les livres que j’ai lus', cover: 'bibliotheque', url: './projets/bibliotheque/' },
   { title: 'À tête reposée', description: 'Mes priorités, au clair', icon: 'list-checks', cover: 'plateaux', url: './projets/plateaux/' },
-  { title: 'Projet 5', description: 'À venir', icon: 'waves', url: null },
+  { title: 'La Fabrique', description: 'Une idée à faire grandir', icon: 'candy', cover: 'fabrique', url: './projets/fabrique/' },
   { title: 'Projet 6', description: 'À venir', icon: 'ellipsis', url: null }
 ];

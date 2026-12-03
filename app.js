@@ -11,6 +11,7 @@
  page.style.setProperty('--bg-opacity', BACKGROUND_OPACITY);
  page.style.setProperty('--opening', OPENING);
  const paths = {
+  candy: '<path d="m7 9-5-3 1 6-1 6 5-3m10-6 5-3-1 6 1 6-5-3"/><rect x="6" y="7" width="12" height="10" rx="4"/><path d="m11 7-3 10m8-10-3 10"/>',
   'list-checks': '<path d="m3 6 2 2 4-4m3 3h9M3 13l2 2 4-4m3 3h9M3 20l2 2 4-4m3 3h9"/>',
   ticket: '<path d="M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4V5Z"/><path d="M15 5v2m0 3v2m0 3v4M7 9h4m-4 5h4"/>',
   dumbbell: '<path d="M17.596 12.768a2 2 0 1 0 2.829-2.829l-1.768-1.767a2 2 0 0 0 2.828-2.829l-2.828-2.828a2 2 0 0 0-2.829 2.828l-1.767-1.768a2 2 0 1 0-2.829 2.829Z"/><path d="m2.5 21.5 1.4-1.4m16.2-16.2 1.4-1.4M5.343 21.485a2 2 0 1 0 2.829-2.828l1.767 1.768a2 2 0 1 0 2.829-2.829l-6.364-6.364a2 2 0 1 0-2.829 2.829l1.768 1.767a2 2 0 0 0-2.828 2.829Zm4.257-7.085 4.8-4.8"/>',
@@ -37,7 +38,8 @@
   const transitCover = project.cover === 'en-route';
   const libraryCover = project.cover === 'bibliotheque';
   const tasksCover = project.cover === 'plateaux';
-  item.className = 'project' + (tempoCover ? ' tempo-project' : '') + (transitCover ? ' transit-project' : '') + (libraryCover ? ' library-project' : '') + (tasksCover ? ' plateaux-project' : '');
+  const candyCover = project.cover === 'fabrique';
+  item.className = 'project' + (tempoCover ? ' tempo-project' : '') + (transitCover ? ' transit-project' : '') + (libraryCover ? ' library-project' : '') + (tasksCover ? ' plateaux-project' : '') + (candyCover ? ' fabrique-project' : '');
   item.setAttribute('aria-label', (url ? 'Ouvrir ' : 'Découvrir ') + project.title);
   const preview = document.createElement('span');
   preview.className = 'folder-preview';
@@ -50,7 +52,8 @@
   const transitArt = '<span class="transit-cover-kicker">Carnet de trajets</span><span class="transit-ticket"><span class="transit-ticket-kicker">Un aller simple</span><span class="transit-ticket-title">Entre<br>deux rames</span><span class="transit-ticket-city">Paris · Métro</span></span><span class="transit-cover-footer">02 — Transport</span>';
   const libraryArt = '<span class="library-cover-title">Ma<br>bibliothèque</span><span class="library-cover-books"><i></i><i></i><i></i></span><span class="library-cover-shelf"></span>';
   const tasksArt = '<span class="plateaux-cover-window"><i></i><i></i><i></i></span><span class="plateaux-cover-title">À tête reposée</span>';
-  const coverArt = tempoCover ? calendar + '<span class="tempo-haltere">' + icon('dumbbell') + '</span>' : transitCover ? transitArt : libraryCover ? libraryArt : tasksCover ? tasksArt : '<span class="object-icon">' + icon(project.icon) + '</span><span class="object-number">' + String(i+1).padStart(2,'0') + '</span>';
+  const candyArt = '<span class="fabrique-cover-candy">' + icon('candy') + '</span><span class="fabrique-cover-title">La Fabrique</span>';
+  const coverArt = tempoCover ? calendar + '<span class="tempo-haltere">' + icon('dumbbell') + '</span>' : transitCover ? transitArt : libraryCover ? libraryArt : tasksCover ? tasksArt : candyCover ? candyArt : '<span class="object-icon">' + icon(project.icon) + '</span><span class="object-number">' + String(i+1).padStart(2,'0') + '</span>';
   preview.innerHTML = '<span class="folder-shadow"></span><span class="folder-object" style="--angle:' + [-5,5,-3,3,-7,2][i % 6] + 'deg"><span class="book-back"></span><span class="book-pages"></span><span class="book-page">' + innerPage + '</span><span class="book-ribbon"></span><span class="book-cover"><span class="book-cover-edge"></span><span class="book-cover-bottom"></span>' + coverArt + '</span></span>';
   const caption = document.createElement('span');
   caption.className = 'folder-caption';

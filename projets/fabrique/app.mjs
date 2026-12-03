@@ -1,0 +1,303 @@
+import * as D from './data.mjs';
+import * as E from './engine.mjs';
+import {SaveClient,exportSave,importSave} from './storage.mjs';
+import {mountCandy} from './candy-3d.mjs?v=20261203-rotation-auto-3';
+
+const $=selector=>document.querySelector(selector);
+const nf=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:1}), small=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:2});
+const fmt=n=>Math.abs(n)>=1e15 ? n.toExponential(2).replace('.',',').replace('e+','e') : Math.abs(n)>=100000 ? new Intl.NumberFormat('fr-FR',{notation:'compact',maximumFractionDigits:2}).format(n) : (Math.abs(n)<1 ? small : nf).format(n);
+const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const duration=seconds=>seconds>=86400 ? `${fmt(seconds/86400)} j` : seconds>=3600 ? `${fmt(seconds/3600)} h` : seconds>=60 ? `${Math.ceil(seconds/60)} min` : `${Math.max(0,Math.ceil(seconds))} s`;
+const labels={stock:'bonbons',ideas:'idées',essences:'essences',knowledge:'savoir-faire',marks:'marques',stars:'étoiles'};
+let state=null,client=null,activeTab='atelier',bulk=1,readOnly=false,unlock=null,noticeTimer=null,lastView=0;
+const view=$('#view'),dialog=$('#game-dialog');
+
+// Petites mises à jour du DOM : les contrôles gardent leur focus et leur identité.
+function patch(root,html) {
+  const template=document.createElement('template');template.innerHTML=html;
+  function compatible(a,b){return a?.nodeType===b.nodeType && (a.nodeType!==1 || a.tagName===b.tagName && a.getAttribute('data-key')===b.getAttribute('data-key'));}
+  function sync(a,b) {
+    if(a.nodeType===3){if(a.data!==b.data)a.data=b.data;return;}
+    if(a.nodeType!==1)return;
+    for(const attr of [...a.attributes])if(!b.hasAttribute(attr.name))a.removeAttribute(attr.name);
+    for(const attr of [...b.attributes])if(a.getAttribute(attr.name)!==attr.value)a.setAttribute(attr.name,attr.value);
+    children(a,b);
+    if(a instanceof HTMLInputElement && document.activeElement!==a){a.value=b.value;a.checked=b.checked;}
+    if(a instanceof HTMLSelectElement && document.activeElement!==a)a.value=b.value;
+  }
+  function children(a,b) {
+    const wanted=[...b.childNodes];
+    for(let i=0;i<wanted.length;i++) {
+      let existing=a.childNodes[i],fresh=wanted[i];
+      if(!compatible(existing,fresh)) {
+        const key=fresh.nodeType===1 ? fresh.getAttribute('data-key') : null;
+        const match=key ? [...a.childNodes].find(n=>n.nodeType===1 && n.getAttribute('data-key')===key && compatible(n,fresh)) : null;
+        if(match){a.insertBefore(match,existing||null);existing=match;}
+        else {const copy=fresh.cloneNode(true);a.insertBefore(copy,existing||null);existing=copy;}
+      }
+      sync(existing,fresh);
+    }
+    while(a.childNodes.length>wanted.length)a.lastChild.remove();
+  }
+  children(root,template.content);
+}
+const disabled=can=>!can||readOnly||client?.conflicted ? ' disabled' : '';
+const button=(text,type,index,can=true,extra='')=>`<button type="button" class="primary" data-action="${type}"${index===undefined?'':` data-index="${index}"`}${disabled(can)} ${extra}>${esc(text)}</button>`;
+const secondary=(text,type,index,can=true)=>`<button type="button" class="secondary" data-action="${type}"${index===undefined?'':` data-index="${index}"`}${disabled(can)}>${esc(text)}</button>`;
+const heading=(title,intro)=>`<div class="view-heading"><h2>${esc(title)}</h2></div><p class="intro">${intro}</p>`;
+const row=(key,title,description,actions,badge='',locked=false)=>`<article class="item${locked?' locked':''}" data-key="${key}"><div class="item-main"><div class="item-title"><h3>${title}</h3>${badge?`<span class="badge">${badge}</span>`:''}</div><p>${description}</p></div><div class="item-actions">${actions}</div></article>`;
+const costs=items=>`<span class="cost">${items.map(([amount,resource])=>`${fmt(amount)} ${labels[resource]}`).join('<br>')}</span>`;
+
+function notify(message,persistent=false) {
+  clearTimeout(noticeTimer);$('#notice').textContent=message;$('#notice').hidden=false;
+  if(!persistent)noticeTimer=setTimeout(()=>{$('#notice').hidden=true;},7000);
+}
+function modal(title,body,actions=[{label:'Continuer'}],forced=false) {
+  $('#dialog-title').textContent=title;$('#dialog-body').innerHTML=body;$('#dialog-actions').replaceChildren();
+  dialog.oncancel=event=>{if(forced)event.preventDefault();};
+  actions.forEach(({label,run,quiet=false})=>{
+    const b=document.createElement('button');b.type='button';b.className=quiet?'secondary':'primary';b.textContent=label;
+    b.onclick=async()=>{dialog.close();try{await run?.();}catch(error){notify(error.message,true);}};$('#dialog-actions').append(b);
+  });
+  if(!dialog.open)dialog.showModal();
+}
+function ask(title,body,run,label='Confirmer') {modal(title,body,[{label:'Annuler',quiet:true},{label,run}]);}
+
+function atelier() {
+  const r=E.rates(state),unlocked=D.MACHINES.filter(m=>E.machineUnlocked(state,m.index));
+  const next=D.MACHINES.find(m=>!E.machineUnlocked(state,m.index));
+  const rows=[...unlocked,...(next?[next]:[])].map(m=>{
+    const i=m.index,open=E.machineUnlocked(state,i),count=bulk===-1?Math.max(1,E.buyable(state,i)):bulk;
+    const price=E.machineCost(state,i,count),can=open&&E.buyable(state,i,state.stock,count)>=count;
+    const nextMilestone=D.MILESTONES.find(n=>n>state.machines[i]);
+    return row(`machine-${i}`,esc(m.name),open?`${m.description}<br>Prochain exemplaire : +${fmt(E.marginalCandyRate(state,i))} bonbon/s.${nextMilestone?` Palier à ${nextMilestone}.`:' Tous les paliers atteints.'}`
+      :`${fmt(m.unlock)} bonbons produits au total${m.marks?`, ${m.marks} marques de portée` : ''}${i>=14?' et une Renaissance':''}.`,
+      button(open?`Acheter${count>1?` ×${count}`:''}`:'À découvrir','machine',i,can)+costs([[price,'stock']]),`${state.machines[i]}`,!open);
+  }).join('');
+  return heading('Le registre de production','Fabrique, investis et trouve ton rythme. Chaque série de 10, 25, 50, 100, 200, 400 puis 800 machines multiplie son rendement.')
+    +`<div class="settings-block" data-key="policy"><label class="field">Orientation de la fabrique<select data-setting="policy"${disabled(true)}>${D.POLICIES.map((p,i)=>`<option value="${i}"${state.policy===i?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label><p>${D.POLICIES[state.policy].description}</p></div>`
+    +`<div class="toolbar"><span>Moyens de production</span><div class="segments" aria-label="Quantité à acheter">${[[1,'1'],[10,'10'],[25,'25'],[-1,'Max']].map(([n,label])=>`<button type="button" data-bulk="${n}" aria-pressed="${bulk===n}">${label}</button>`).join('')}</div></div><div>${rows}</div>`
+    +`<p class="locked-note">${D.MACHINES.length-unlocked.length} moyens de production restent à découvrir. Les machines continuent à travailler pendant ton absence.</p>`
+    +automation(r);
+}
+function automation() {
+  const unlocked=E.automationUnlocked(state);
+  return `<div class="section-heading"><h3>Le contremaître</h3>${unlocked?'<span class="badge">Autonome</span>':''}</div><p class="intro">${unlocked?'Tes consignes s’appliquent aussi pendant ton absence. Les recherches, les recettes et les ascensions restent tes décisions.':'Débloqué avec Logistique niveau 3, ou le talent Contremaître après une Transmission.'}</p>`
+    +`<div class="settings-block" data-key="automation"><label class="field check"><input type="checkbox" data-setting="auto"${state.auto.enabled?' checked':''}${disabled(unlocked)}> Acheter automatiquement</label>
+    <div class="field-row"><label class="field">Priorité<select data-setting="strategy"${disabled(unlocked)}>${['Rendement par bonbon investi','Diversifier les machines','Une machine précise'].map((name,i)=>`<option value="${i}"${state.auto.strategy===i?' selected':''}>${name}</option>`).join('')}</select></label>
+    <label class="field">Budget par passage<select data-setting="reserve"${disabled(unlocked)}>${[0,25,50,75].map(n=>`<option value="${n}"${state.auto.reserve===n?' selected':''}>${100-n} % du stock disponible</option>`).join('')}</select></label></div>
+    ${state.auto.strategy===2?`<label class="field">Machine recherchée<select data-setting="target"${disabled(unlocked)}>${D.MACHINES.map((m,i)=>`<option value="${i}"${state.auto.target===i?' selected':''}>${esc(m.name)}</option>`).join('')}</select></label>`:''}
+    <p class="hint">Un passage toutes les ${fmt(60/(1+state.talents[25]))} secondes, dès qu’un achat est possible. Le reste du stock reste disponible pour tes projets.</p></div>`;
+}
+function recherche() {
+  const r=E.rates(state);
+  return heading('Le carnet de recherche','Détourne une part de ta production vers les essais. Tu gardes moins de bonbons à dépenser, mais tu produis des idées pour améliorer ta fabrique.')
+    +`<div class="settings-block" data-key="allocation"><label class="field" for="allocation">Part de production consacrée aux essais : <strong id="allocation-label">${state.allocation} %</strong><input id="allocation" type="range" min="0" max="50" step="5" value="${state.allocation}" data-setting="allocation"${disabled(state.challenge!==2)}></label><p>${fmt(r.candy)} bonbon/s disponibles et <strong class="science">${fmt(r.ideas)} idée/s</strong>.</p><p class="hint">Les idées s’accumulent sans limite de stockage. Commence par quelques machines avant de financer les essais.</p></div>`
+    +D.RESEARCH.map((research,i)=>{
+      const cost=E.researchCost(state,i),done=state.research[i]>=research.max;
+      return row(`research-${i}`,esc(research.name),research.description,button(done?'Maîtrisée':'Rechercher','research',i,!done&&state.challenge!==2&&state.stock>=cost.stock&&state.ideas>=cost.ideas)+(done?'':costs([[cost.stock,'stock'],[cost.ideas,'ideas']])),`${state.research[i]} / ${research.max}`);
+    }).join('');
+}
+function recettes() {
+  return heading('Les recettes de la maison','Choisis une recette pour toute ta production. Ses points forts et ses compromis changent ta stratégie. Les recettes découvertes et leurs maîtrises traversent toutes les ascensions.')
+    +D.RECIPES.map((r,i)=>row(`recipe-${i}`,`<span class="recipe-swatch" style="--swatch:${r.color}" aria-hidden="true"></span>${esc(r.name)}`,
+      `${r.description}<br>Maîtrise ${E.mastery(state,i)} : ${fmt(state.recipeProduction[i])} bonbons fabriqués avec cette recette.`,
+      button(state.recipe===i?'En production':state.recipes[i]?'Produire':'Découvrir','recipe',i,state.recipe!==i&&(state.challenge!==3||i===0)&&(state.recipes[i]||state.ideas>=r.ideas&&state.essences>=r.essences))
+      +(state.recipes[i]?'':costs([[r.ideas,'ideas'],[r.essences,'essences']])),state.recipes[i]?'Connue':'À découvrir')).join('')
+    +`<p class="locked-note">Chaque tranche de quatre ordres de grandeur produits avec une recette ajoute une maîtrise. Toutes les maîtrises améliorent ensemble la production, même quand tu changes de recette.</p>`;
+}
+function voyages() {
+  const available=state.expeditions.slice(0,E.slots(state)).filter(e=>!e).length;
+  const active=state.expeditions.map((trip,i)=>trip?row(`trip-${i}`,esc(D.DESTINATIONS[trip.zone].name),`L’équipe ${i+1} revient dans ${duration((trip.endAt-client.now())/1000)}. Récompense prévue : ${fmt(trip.reward)} essences.`, '<span class="badge">En voyage</span>'):'').join('');
+  return heading('La route des parfums','Finance des expéditions pour rapporter des essences. Elles servent à découvrir des recettes et à compléter une collection de trouvailles permanentes.')
+    +`<div class="resource-strip"><span>${available} / ${E.slots(state)} équipe(s) disponible(s)</span><span class="essence">${fmt(state.essences)} essences</span></div>${active}`
+    +`<label class="field check"><input type="checkbox" data-setting="repeat"${state.repeatExpeditions?' checked':''}${disabled(state.talents[9]>0)}> Relancer les voyages au retour${state.talents[9]?'':' · talent Voyages réguliers requis'}</label>`
+    +D.DESTINATIONS.map((d,i)=>{
+      const plan=E.expeditionPlan(state,i),open=state.lifeProduced>=d.unlock;
+      return row(`destination-${i}`,esc(d.name),`${d.description}<br>${duration(plan.duration/1000)} · ${fmt(plan.reward)} essences.${open?'':` Accessible après ${fmt(d.unlock)} bonbons produits.`}`,
+        button('Envoyer une équipe','expedition',i,open&&available>0&&state.stock>=plan.cost)+costs([[plan.cost,'stock']]),'',!open);
+    }).join('')
+    +`<div class="section-heading"><h3>Les commandes</h3></div><p class="intro">Échange un surplus contre une ressource qui te manque. Chaque livraison augmente le coût et la récompense de la suivante.</p>`
+    +[0,1,2].map(i=>{const c=E.contract(state,i),done=state.contracts[i]>=25;return row(`contract-${i}`,c.name,done?'Toutes les commandes de cette série ont été livrées.':`Récompense : ${fmt(c.amount*(1+.2*state.talents[33]))} ${labels[c.reward]}.`,button(done?'Terminée':'Livrer','contract',i,!done&&state[c.pay]>=c.cost&&(state.challenge!==2||c.reward!=='ideas'))+(done?'':costs([[c.cost,c.pay]])),`${state.contracts[i]} / 25`);}).join('')
+    +`<div class="section-heading"><h3>La boîte à trouvailles</h3></div><p class="intro">Chaque niveau d’une trouvaille apporte son bonus permanent. Tu les conserves même après une Renaissance.</p>`
+    +D.RELICS.map((r,i)=>{const done=state.relics[i]>=r.max,cost=r.cost*3**state.relics[i];return row(`relic-${i}`,r.name,`${r.effect==='prix'||r.effect==='vitesse'?'−':'+'}${fmt(r.power*100)} % ${r.effect==='prix'?'sur le prix des machines':r.effect==='vitesse'?'sur la durée des voyages':`de ${r.effect==='héritage'?'savoir-faire':r.effect==='clic'?'bonbons au clic':r.effect}`} par niveau.`,button(done?'Complète':state.relics[i]?'Améliorer':'Collectionner','relic',i,!done&&state.essences>=cost)+(done?'':costs([[cost,'essences']])),`${state.relics[i]} / ${r.max}`);}).join('');
+}
+
+const ascensionNames=['Transmission','Nouvelle marque','Renaissance'];
+const ascensionDescriptions=[
+  'Recommence l’atelier avec du savoir-faire pour les talents. Objectif de base : 100 millions de bonbons produits dans cette partie.',
+  'Recommence la lignée avec des marques pour les améliorations de maison. Objectif de base : 500 savoir-faire gagnés dans cette lignée.',
+  'Recommence le développement de la maison avec des étoiles pour de nouvelles lois. Objectif : 100 marques gagnées dans ce monde.',
+];
+function heritage() {
+  return heading('Le goût de recommencer','Une nouvelle recette peut devenir le début d’une grande lignée. Les ascensions ouvrent trois échelles de progression ; chaque niveau possède ses propres investissements.')
+    +`<div class="resource-strip"><span>${fmt(state.knowledge)} savoir-faire</span><span>${fmt(state.marks)} marques</span><span>${fmt(state.stars)} étoiles</span></div>`
+    +ascensionNames.map((name,i)=>row(`prestige-${i}`,name,ascensionDescriptions[i],button(`Gagner ${fmt(E.prestigeGain(state,i))} ${['savoir-faire','marque(s)','étoile(s)'][i]}`,'prestige',i,E.prestigeGain(state,i)>0&&state.challenge===-1))).join('')
+    +`<div class="section-heading"><h3>L’arbre de talents</h3><span class="badge">${fmt(state.knowledge)} disponibles</span></div><p class="intro">Chaque branche se lit de haut en bas. Apprendre un talent ouvre le suivant. Les talents restent acquis après les Transmissions.</p>`
+    +`<div class="branch-grid">${D.BRANCHES.map((branch,b)=>`<section class="branch" data-key="branch-${b}" style="--branch-color:${branch.color}"><h3>${branch.name}</h3><p>${branch.description}</p>${D.TALENTS.filter(t=>t.branch===b).map(t=>{
+      const done=state.talents[t.index]>=t.max,open=E.talentAvailable(state,t.index),cost=E.talentCost(state,t.index);
+      return `<div class="talent${!open&&!done?' locked':''}" data-key="talent-${t.index}"><div><h4>${esc(t.name)}</h4><p>${t.description}</p><span class="rank">Rang ${state.talents[t.index]} / ${t.max}${!open&&!done?' · talent précédent requis':''}</span></div>${button(done?'Acquis':`${cost} SF`,'talent',t.index,open&&state.knowledge>=cost,`aria-label="${esc(t.name)} : ${done?'acquis':`${cost} savoir-faire`}"`)}</div>`;
+    }).join('')}</section>`).join('')}</div>`
+    +`<div class="button-row">${secondary('Réattribuer mes talents','respec',undefined,state.talents.some(Boolean)&&state.challenge===-1)}</div><p class="hint">La réattribution rembourse tous les talents et recommence l’atelier sans gain d’ascension. Tu peux ainsi essayer une autre stratégie.</p>`
+    +`<div class="section-heading"><h3>Les améliorations de maison</h3></div><p class="intro">Dépense les marques gagnées en fondant une nouvelle marque. Ces améliorations survivent aux Transmissions et aux nouvelles marques.</p>`
+    +D.BRAND_UPGRADES.map((u,i)=>{const cost=E.globalCost(state,1,i),done=state.brandUpgrades[i]>=u.max;return row(`brand-${i}`,u.name,u.description,button(done?'Maîtrisée':'Investir','global',i,!done&&state.marks>=cost,'data-layer="1"')+(done?'':costs([[cost,'marks']])),`${state.brandUpgrades[i]} / ${u.max}`);}).join('')
+    +`<div class="section-heading"><h3>Les lois des possibles</h3></div><p class="intro">Les étoiles et leurs lois traversent toutes les ascensions.</p>`
+    +D.STAR_UPGRADES.map((u,i)=>{const cost=E.globalCost(state,2,i),done=state.starUpgrades[i]>=u.max;return row(`star-${i}`,u.name,u.description,button(done?'Maîtrisée':'Investir','global',i,!done&&state.stars>=cost,'data-layer="2"')+(done?'':costs([[cost,'stars']])),`${state.starUpgrades[i]} / ${u.max}`);}).join('');
+}
+
+function carnet() {
+  const entries=[
+    [true,'La première douceur','Une table, un moule et une idée : fabriquer un bonbon.'],
+    [state.lifeProduced>=1000,'Le petit atelier','Les premiers voisins reviennent. La régularité devient aussi précieuse que la recette.'],
+    [state.lifeProduced>=1e5,'Une adresse dans le quartier','Le carnet se remplit de commandes. Tu peux désormais choisir la direction de la maison.'],
+    [state.lifeProduced>=1e8,'La grande manufacture','Un atelier peut être transmis. Ce qui compte désormais, c’est le savoir qui lui survivra.'],
+    [state.stats.transmissions>0,'Le goût de la transmission','Une nouvelle recette, des gestes familiers. Tu sais déjà comment reconstruire.'],
+    [state.recipes.filter(Boolean).length>=6,'La route des parfums','Les voyages changent la palette de la maison. Chaque parfum raconte un autre endroit.'],
+    [state.stats.brands>0,'Un nom sur le papier','La lignée devient une marque. Tes choix dépassent maintenant une seule manufacture.'],
+    [state.stats.renaissances>0,'Tous les possibles','Tu sais rallumer une fabrique dans un nouveau monde. L’histoire principale trouve sa fin ; les maîtrises et les défis restent à explorer.'],
+  ];
+  const stats=[['Bonbons produits, toutes parties',state.lifeProduced],['Production de cette partie',state.runProduced],['Clics de confiseur',state.stats.clicks],['Transmissions',state.stats.transmissions],['Nouvelles marques',state.stats.brands],['Renaissances',state.stats.renaissances],['Voyages terminés',state.stats.expeditions],['Commandes livrées',state.stats.contracts]];
+  return heading('Le carnet de la maison','Tes découvertes, tes défis et l’histoire de la fabrique restent inscrits ici, d’une génération à l’autre.')
+    +`<dl class="stats">${stats.map(([name,value])=>`<div><dt>${name}</dt><dd>${fmt(value)}</dd></div>`).join('')}</dl>`
+    +`<div class="section-heading"><h3>Les défis de confiseur</h3></div><p class="intro">Après la première Transmission, recommence avec une contrainte. Chaque défi propose cinq difficultés. Une réussite donne du savoir-faire et +10 % de production permanente, cumulable.</p>`
+    +(state.challenge>=0?`<div class="settings-block"><h3>${D.CHALLENGES[state.challenge].name}</h3><p>${fmt(state.runProduced)} / ${fmt(E.challengeTarget(state))} bonbons dans cette partie.</p><div class="button-row">${button('Valider le défi','finishChallenge',undefined,state.runProduced>=E.challengeTarget(state))}${secondary('Abandonner','abandonChallenge')}</div><p class="hint">Valider ou abandonner recommence l’atelier. Les ascensions sont suspendues pendant le défi.</p></div>`:'')
+    +D.CHALLENGES.map((c,i)=>row(`challenge-${i}`,c.name,`${c.description}<br>Objectif : ${fmt(E.challengeTarget(state,i))} bonbons. Récompense : ${2**(state.challenges[i]+1)} savoir-faire.`,button(state.challenges[i]>=c.max?'Maîtrisé':'Commencer','challenge',i,state.stats.transmissions>0&&state.challenge===-1&&state.challenges[i]<c.max),`${state.challenges[i]} / ${c.max}`)).join('')
+    +`<div class="section-heading"><h3>L’histoire de la maison</h3></div>${entries.map(([open,title,text],i)=>`<article class="chapter-entry" data-key="chapter-${i}"><h3>${open?title:'Une page encore blanche'}</h3><p>${open?text:'La suite se découvrira en faisant grandir la fabrique.'}</p></article>`).join('')}`;
+}
+function partie() {
+  return heading('Ta partie, pour longtemps','La production est recalculée au retour. Fermer l’application laisse tes installations travailler ; une connexion est nécessaire pour rouvrir le hub et synchroniser les appareils.')
+    +`<div class="button-row">${secondary('Exporter ma partie','export')}${secondary('Importer une partie','import')}${secondary('Sauvegarder maintenant','sync')}</div><p class="hint">L’export crée un fichier JSON que tu peux conserver. Une importation affiche un récapitulatif avant de remplacer la partie.</p>`
+    +`<div class="section-heading"><h3>Copies de récupération</h3></div><p class="intro">Une copie précédente est conservée en ligne. Avant un remplacement, une copie de la partie actuelle est aussi gardée sur cet appareil.</p><div class="button-row">${secondary('Copie précédente en ligne','restoreRemote',undefined,client.revision>=2||!!client.remote?.backup)}${secondary('Copie sur cet appareil','restoreLocal',undefined,!!client.read(`${client.key}:recovery`)?.state)}</div>`
+    +`<dl class="stats"><div><dt>Temps de production cumulé</dt><dd>${duration(state.stats.seconds)}</dd></div><div><dt>Révision de sauvegarde</dt><dd>${client.revision}</dd></div><div><dt>Recettes découvertes</dt><dd>${state.recipes.filter(Boolean).length} / ${D.RECIPES.length}</dd></div><div><dt>Talents appris</dt><dd>${state.talents.filter(Boolean).length} / ${D.TALENTS.length}</dd></div></dl>`
+    +`<div class="guide"><h3>Le petit manuel</h3>
+    <details><summary>Comment bien commencer ?</summary><p>Fabrique 15 bonbons et achète un moule. Réinvestis ensuite dans plusieurs moules et une doseuse. Les séries de machines débloquent des multiplicateurs. Plus tard, consacre une part de la production aux essais dans Recherche.</p></details>
+    <details><summary>Comment choisir mes dépenses ?</summary><p>Les bonbons financent machines, recherches et voyages. Les idées financent recherches et recettes. Les essences financent recettes et trouvailles permanentes. Un rendement immédiat et une amélioration conservée après ascension n’ont pas le même horizon.</p></details>
+    <details><summary>Que se passe-t-il pendant mon absence ?</summary><p>La production de base garde le même rendement. Les expéditions se terminent et les automates exécutent tes consignes avec les ressources disponibles. Il n’y a pas de plafond de durée d’absence. Aucune recherche, recette ou ascension n’est achetée sans ta décision. Le bilan au retour est déjà crédité.</p></details>
+    <details><summary>Que garde-t-on après une ascension ?</summary><p>Recettes, maîtrises, essences, trouvailles, commandes, défis et carnet sont toujours conservés. Une Transmission garde aussi les talents, le savoir-faire et les améliorations supérieures. Une nouvelle marque efface talents et savoir-faire ; une Renaissance efface également marques et améliorations de maison. Les étoiles restent acquises. Chaque confirmation détaille les pertes.</p></details>
+    <details><summary>Comment changer de stratégie ?</summary><p>Change l’orientation, la recette, la part de recherche et les consignes des automates. Réattribuer les talents rembourse tous les points et recommence l’atelier. Les récompenses d’un voyage sont fixées à son départ.</p></details>
+    <details><summary>Combien de temps dure le jeu ?</summary><p>La progression comporte plusieurs échelles, trois ascensions, des collections et trente difficultés de défis. Elle vise une pratique sur des mois, puis une complétion bien plus longue. La durée réelle dépend des choix et du rythme de jeu ; elle ne repose sur aucun calendrier obligatoire. La première Renaissance conclut l’histoire, puis la maîtrise continue.</p></details>
+    <details><summary>Comment lire les très grands nombres ?</summary><p>Les compteurs utilisent les abréviations françaises, puis la notation scientifique : 1e15 signifie 1 suivi de 15 zéros. Les quantités gardent leur précision de calcul habituelle, même quand l’affichage est arrondi.</p></details></div>`;
+}
+const renderers={atelier,recherche,recettes,voyages,heritage,carnet,partie};
+function render(force=false) {
+  if(!state)return;
+  const r=E.rates(state);
+  $('#stock').textContent=fmt(state.stock);$('#production-rate').textContent=fmt(r.candy);$('#click-rate').textContent=`${fmt(r.click)} par clic`;
+  $('#ideas').textContent=fmt(state.ideas);$('#essences').textContent=fmt(state.essences);$('#chapter').textContent=E.chapter(state);$('#recipe-label').textContent=D.RECIPES[state.recipe].name;
+  $('.candy-button').style.setProperty('--accent',D.RECIPES[state.recipe].color);
+  $('.candy-button').disabled=readOnly||client.conflicted;
+  $('.candy-button').setAttribute('aria-label',`Fabriquer ${fmt(r.click)} bonbon(s)`);
+  const next=D.MACHINES.find(m=>E.machineUnlocked(state,m.index)&&state.machines[m.index]===0);
+  const goal=state.challenge>=0 ? {title:`Défi : ${D.CHALLENGES[state.challenge].name}`,text:`${fmt(state.runProduced)} / ${fmt(E.challengeTarget(state))} bonbons`,ratio:state.runProduced/E.challengeTarget(state)}
+    :next ? {title:`Prochain achat : ${next.name}`,text:`${fmt(state.stock)} / ${fmt(E.machineCost(state,next.index))} bonbons`,ratio:state.stock/E.machineCost(state,next.index)}
+    :{title:E.prestigeGain(state)>0?'Une Transmission est possible':'Préparer une Transmission',text:`${fmt(state.runProduced)} / ${fmt(1e8)} bonbons dans cette partie`,ratio:state.runProduced/1e8};
+  patch($('#goal'),`<strong>${esc(goal.title)}</strong><p>${esc(goal.text)}</p><progress max="1" value="${Math.min(1,goal.ratio)}" aria-label="${esc(goal.title)}"></progress>`);
+  if(force||performance.now()-lastView>1000){patch(view,renderers[activeTab]());lastView=performance.now();}
+}
+function switchTab(tab) {
+  if(!renderers[tab])return;activeTab=tab;
+  document.querySelectorAll('.tabs [data-tab]').forEach(b=>b.getAttribute('data-tab')===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
+  view.setAttribute('aria-label',tab==='heritage'?'Héritage':tab);render(true);view.focus({preventScroll:true});
+}
+function act(action,message) {
+  if(!state||readOnly||client.conflicted)return;
+  try {const result=E.perform(state,action,client.now());client.mark();render(true);if(message)notify(typeof message==='function'?message(result):message);return result;}
+  catch(error){notify(error.message);render(true);}
+}
+function catchUp(show=true) {
+  if(!state||readOnly||client.conflicted)return;
+  const report=E.advance(state,client.now());client.mark();render(true);
+  if(show&&report.seconds>=60&&(report.produced>0||report.expeditions>0))modal('Pendant ton absence',`<p>La fabrique a travaillé pendant <strong>${duration(report.seconds)}</strong>.</p><dl class="offline-results"><div><dt>Bonbons fabriqués</dt><dd>${fmt(report.produced)}</dd></div><div><dt>Idées gagnées</dt><dd>${fmt(report.ideas)}</dd></div><div><dt>Essences gagnées</dt><dd>${fmt(report.essences)}</dd></div><div><dt>Machines achetées</dt><dd>${report.purchases}</dd></div><div><dt>Voyages terminés</dt><dd>${report.expeditions}</dd></div></dl><p>Tout est déjà enregistré dans ta partie. Les achats et les voyages ont été financés avec ton stock disponible.</p>`);
+}
+function confirmPrestige(i) {
+  const details=[
+    'L’atelier, le stock de bonbons, les recherches et les voyages en cours recommencent. Tes talents peuvent conserver une partie des recherches et te donner un capital de départ. Tu conserves tes talents, ton savoir-faire et toutes les améliorations supérieures.',
+    'L’atelier, le stock de bonbons, les recherches, les voyages, le savoir-faire et tous les talents recommencent. Tu conserves tes marques et les améliorations de maison, ainsi que tes étoiles.',
+    'L’atelier, le stock de bonbons, les recherches, les voyages, les talents, le savoir-faire, les marques et les améliorations de maison recommencent. Tu conserves toutes tes étoiles et leurs lois.',
+  ];
+  ask(ascensionNames[i],`<p>Tu gagneras <strong>${fmt(E.prestigeGain(state,i))} ${['savoir-faire','marque(s)','étoile(s)'][i]}</strong>.</p><p>${details[i]}</p><p>Recettes, maîtrises, essences, trouvailles, commandes, défis et carnet restent acquis.</p>`,()=>act({type:'prestige',index:i},'Une nouvelle page de la maison commence.'),'Recommencer et transmettre');
+}
+async function download() {
+  if(!state)return;const content=await exportSave(state),url=URL.createObjectURL(new Blob([content],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download=`la-fabrique-${new Date().toISOString().slice(0,10)}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+function replaceWith(candidate,title) {
+  ask(title,`<p>Cette partie contient <strong>${fmt(candidate.lifeProduced)} bonbons produits</strong>, ${fmt(candidate.stats.transmissions)} Transmission(s) et ${candidate.recipes.filter(Boolean).length} recette(s).</p><p>La partie actuelle sera conservée dans la copie de récupération sur cet appareil.</p>`,async()=>{
+    client.replace(candidate);state=client.state;catchUp(false);await client.save();render(true);notify('Partie reprise.');
+  },'Reprendre cette partie');
+}
+function onConflict(remote) {
+  if(client)client.remote=remote;
+  modal('Deux parties à départager',`<p>Une autre sauvegarde existe pour ce compte. La production de cet onglet est suspendue jusqu’à ton choix.</p><p><strong>Cet appareil :</strong> ${fmt(client.state?.lifeProduced||0)} bonbons produits.</p><p><strong>En ligne :</strong> ${fmt(remote.state?.lifeProduced||0)} bonbons produits.</p><p>La version remplacée sera conservée dans la copie de récupération sur cet appareil.</p>`,[
+    {label:'Reprendre en ligne',run:()=>{client.choose(false);state=client.state;catchUp(false);render(true);return client.save();}},
+    {label:'Conserver cet appareil',quiet:true,run:()=>{client.choose(true);state=client.state;catchUp(false);render(true);return client.save();}},
+  ],true);
+  if(state)render(true);
+}
+
+document.addEventListener('click',async event=>{
+  const tab=event.target.closest('[data-tab]');if(tab){switchTab(tab.dataset.tab);return;}
+  const quantity=event.target.closest('[data-bulk]');if(quantity){bulk=Number(quantity.dataset.bulk);render(true);return;}
+  const target=event.target.closest('[data-action]');if(!target||target.disabled)return;
+  const type=target.dataset.action,index=Number(target.dataset.index);
+  try {
+    if(type==='reload')return location.reload();
+    if(type==='export')return await download();
+    if(type==='import')return $('#import-file').click();
+    if(type==='sync'){if(readOnly||client?.conflicted)return;catchUp(false);await client?.save();if(client?.dirty&&!client.conflicted)await client.save();render(true);return;}
+    if(type==='restoreRemote'){await client.refresh();if(!client.conflicted&&client.remote?.backup)replaceWith(E.validateState(client.remote.backup),'Reprendre la copie précédente');return;}
+    if(type==='restoreLocal'){const copy=client.read(`${client.key}:recovery`);if(copy?.state)replaceWith(E.validateState(copy.state),'Reprendre la copie sur cet appareil');return;}
+    if(type==='prestige')return confirmPrestige(index);
+    if(type==='respec')return ask('Changer de spécialisation','<p>Tu récupères tout le savoir-faire dépensé dans les talents. L’atelier, ses recherches et les voyages en cours recommencent, sans gain d’ascension. Les collections et les améliorations supérieures restent acquises.</p>',()=>act({type:'respec'},'Tes talents peuvent être réattribués.'),'Récupérer mes points');
+    if(type==='challenge')return ask(D.CHALLENGES[index].name,`<p>${D.CHALLENGES[index].description}</p><p>L’atelier, le stock, les recherches et les voyages recommencent sans gain d’ascension. Objectif : ${fmt(E.challengeTarget(state,index))} bonbons.</p>`,()=>act({type,index},'Le défi commence.'),'Commencer le défi');
+    if(type==='abandonChallenge')return ask('Abandonner le défi','<p>L’atelier recommence sans récompense de défi. Tes acquis permanents restent conservés.</p>',()=>act({type},'Tu peux reprendre une partie libre.'),'Abandonner et recommencer');
+    if(type==='finishChallenge')return ask('Valider le défi','<p>Tu gagnes du savoir-faire et un bonus permanent de production. Une nouvelle partie libre commence.</p>',()=>act({type},'Défi réussi. Le bonus permanent est acquis.'),'Valider et recommencer');
+    const result=act({type,index,...(type==='machine'?{count:bulk}:{}),...(type==='global'?{layer:Number(target.dataset.layer)}:{})},type==='talent'?'Talent appris.':type==='research'?'Recherche améliorée.':type==='expedition'?'L’équipe est partie.':type==='recipe'?'La nouvelle recette est en production.':undefined);
+    if(type==='click'&&result>0){$('#click-feedback').textContent=`+${fmt(result)}`;clearTimeout(target.feedbackTimeout);target.feedbackTimeout=setTimeout(()=>{$('#click-feedback').textContent='';},550);}
+  } catch(error){notify(error.message,true);}
+});
+document.addEventListener('input',event=>{if(event.target.dataset.setting==='allocation')$('#allocation-label').textContent=`${event.target.value} %`;});
+document.addEventListener('change',event=>{
+  const target=event.target,setting=target.dataset.setting;if(!setting)return;
+  if(setting==='policy')act({type:'policy',index:Number(target.value)});
+  else if(setting==='allocation')act({type:'allocation',value:Number(target.value)});
+  else if(setting==='repeat')act({type:'repeat',value:target.checked});
+  else act({type:'auto',enabled:$('[data-setting=auto]').checked,strategy:Number($('[data-setting=strategy]').value),reserve:Number($('[data-setting=reserve]').value),target:Number($('[data-setting=target]')?.value??state.auto.target)});
+});
+$('#import-file').addEventListener('change',async event=>{
+  const file=event.target.files?.[0];event.target.value='';if(!file)return;
+  try{if(file.size>100000)throw new Error('Choisis un fichier de moins de 100 Ko.');const imported=await importSave(await file.text(),client.now());replaceWith(imported,'Importer cette partie');}
+  catch(error){notify(error.message,true);}
+});
+
+async function ownership(user) {
+  if(!navigator.locks){readOnly=true;notify('Ce navigateur ne permet pas de protéger la partie entre plusieurs onglets. Utilise une version récente de Safari, Firefox ou Chromium.',true);return;}
+  await new Promise(resolve=>{
+    navigator.locks.request(`melaz-fabrique-${user}`,{ifAvailable:true},async lock=>{
+      if(!lock){readOnly=true;notify('La Fabrique est déjà ouverte dans un autre onglet. Ferme cet autre onglet, puis recharge cette page pour jouer ici.',true);resolve();return;}
+      resolve();await new Promise(release=>{unlock=release;});
+    }).catch(error=>{readOnly=true;notify(`La protection de la partie est indisponible : ${error.message}`,true);resolve();});
+  });
+}
+async function boot() {
+  try {
+    await window.HubSession.ready;const user=window.HubSession.user;
+    await ownership(user.id);
+    client=new SaveClient(user.id,window.HubSession.csrf,{onStatus:(text,kind)=>{$('#save-status').textContent=text;$('#save-status').dataset.kind=kind;},onConflict:remote=>{if(!readOnly)onConflict(remote);}});
+    if(readOnly){const remote=await client.request();client.remote=remote;client.revision=remote.revision;client.setClock(remote.serverNow);state=remote.state?E.validateState(remote.state):E.createState(remote.serverNow);client.state=state;$('#save-status').textContent='Consultation de la partie';}
+    else state=await client.init();
+    $('#game').setAttribute('aria-busy','false');
+    if(!readOnly){catchUp();await client.save();}render(true);
+    mountCandy($('.candy-button')).catch(()=>{});
+    setInterval(()=>{if(!document.hidden&&!readOnly&&!client.conflicted){E.advance(state,client.now());render();}},250);
+    setInterval(()=>{if(!readOnly&&!client.conflicted&&!document.hidden)client.mark();},5000);
+    setInterval(()=>{if(!readOnly&&!document.hidden)client.save().catch(error=>notify(error.message,true));},15000);
+  } catch(error){$('#save-status').textContent='Ouverture interrompue';notify(`${error.message} Aucune partie n’a été remplacée.`,true);patch(view,'<h2>La fabrique attend la connexion</h2><p class="intro">Réessaie pour retrouver ta partie et reprendre la production.</p><button type="button" class="primary" data-action="reload">Réessayer</button>');}
+}
+document.addEventListener('visibilitychange',async()=>{
+  if(!state||readOnly||client.conflicted)return;
+  if(document.hidden){catchUp(false);client.save().catch(()=>{});}
+  else {await client.refresh();if(!client.conflicted){catchUp();client.save().catch(()=>{});}}
+});
+window.addEventListener('pagehide',()=>{if(state&&!readOnly&&!client.conflicted){E.advance(state,client.now());client.mark();client.save().catch(()=>{});}unlock?.();});
+boot();

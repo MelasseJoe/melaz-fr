@@ -314,6 +314,12 @@ body {margin:0;}
 @media(prefers-reduced-motion:reduce){#hub-galerie .folder-object {transform:rotateX(-13deg) rotateY(-23deg) rotateZ(var(--angle));}#hub-galerie .project:hover .folder-object,#hub-galerie .project:focus-visible .folder-object {transform:rotateX(-13deg) rotateY(-23deg) rotateZ(var(--angle));}}
 
 /* Carnet Tempo : graphite et menthe, calendrier gravé et haltère. */
+/* Le cinquième carnet reprend le papier rose d'un emballage de confiseur. */
+#hub-galerie .fabrique-project {--folder-edge:#8e3655;--folder-back:#b75d7b;--folder-front:#e4a6ba;--folder-light:#f2c8d6;--sheet:#fff6fa;--rule:#d8b6c4;}
+#hub-galerie .fabrique-project .book-cover {background:repeating-linear-gradient(110deg,transparent 0 15px,#fff8fa28 15px 29px),linear-gradient(110deg,var(--folder-back),var(--folder-light) 28%,var(--folder-front));}
+#hub-galerie .fabrique-cover-candy {position:absolute;inset:23% 17% auto 20%;height:43%;color:#87334f;}
+#hub-galerie .fabrique-cover-candy svg {width:100%;height:100%;}
+#hub-galerie .fabrique-cover-title {position:absolute;left:13%;right:7%;bottom:16%;text-align:center;color:#75263f;font:500 11px/1.2 'Space Grotesk',sans-serif;letter-spacing:-.4px;}
 @font-face{font-family:'Instrument Serif Cover';src:url('projets/plateaux/assets/instrument-serif.ttf') format('truetype');font-weight:400;font-style:normal;font-display:swap;}
 #hub-galerie .plateaux-project {--folder-edge:light-dark(#536d48,#293e26);--folder-back:light-dark(#6e8460,#3b5037);--folder-front:light-dark(#a5b897,#6f8562);--folder-light:light-dark(#c1ceb3,#91a57f);--sheet:light-dark(#fffbed,#d4d8bc);--rule:light-dark(#c7c7ab,#8c977a);--cover-print:light-dark(#304a29,#172b14);--cover-shadow:light-dark(#29391d42,#0007);}
 #hub-galerie .plateaux-project .book-ribbon {background:var(--folder-edge);}
