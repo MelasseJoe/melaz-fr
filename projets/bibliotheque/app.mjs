@@ -145,8 +145,19 @@ function setView(next, focus = true) {
   // La fiche remplace la galerie dans le même document : ne pas garder son défilement.
   if (next === 'detail') window.scrollTo({top:0, left:0, behavior:'instant'});
 }
-function showToast(message, undo = false) { toast.hidden = false; toast.querySelector('span').textContent = message; toast.querySelector('.cl-undo').hidden = !undo; }
-toast.querySelector('.cl-dismiss').onclick = () => { toast.hidden = true; };
+let toastTimer;
+function hideToast() {
+  clearTimeout(toastTimer);
+  toast.hidden = true;
+}
+function showToast(message, {undo = false, autoHide = 0} = {}) {
+  clearTimeout(toastTimer);
+  toast.hidden = false;
+  toast.querySelector('span').textContent = message;
+  toast.querySelector('.cl-undo').hidden = !undo;
+  if (autoHide > 0) toastTimer = setTimeout(hideToast, autoHide);
+}
+toast.querySelector('.cl-dismiss').onclick = hideToast;
 function updateBook(book) {
   const index = books.findIndex(b => b.id === book.id);
   if (index >= 0) books[index] = book;
@@ -456,7 +467,7 @@ function renderAdd() {
     Object.assign(draft, fieldValues(), {title:form.elements.title.value.trim(),author:form.elements.author.value.trim()});
     if (!draft.title || !draft.author) { formStatus('Renseigne un titre et un auteur.', true); return; }
     lockForm(form,true); formStatus('');
-    try { const reply = await request('create', draft); updateBook(reply.book); busy = false; setView('gallery'); showToast(manhwa ? 'Manhwa ajouté à ta bibliothèque.' : 'Livre ajouté à ta bibliothèque.'); }
+    try { const reply = await request('create', draft); updateBook(reply.book); busy = false; setView('gallery'); showToast(manhwa ? 'Manhwa ajouté à ta bibliothèque.' : 'Livre ajouté à ta bibliothèque.', {autoHide:1500}); }
     catch (error) { formStatus(error.message, true); }
     finally { busy = false; addButton.disabled = !ready; if (form.isConnected) lockForm(form, false); }
   };
@@ -591,7 +602,7 @@ dialog.querySelector('.cl-confirm').onclick = async () => {
   const book = books.find(b => b.id === selectedId); if (busy || !book) return;
   busy = true; dialog.querySelectorAll('button').forEach(button => button.disabled = true);
   try {
-    const reply = await request('delete',{id:book.id,revision:book.revision}); removed = reply.book; books = books.filter(b => b.id !== book.id); galleryDirty = true; dialog.close(); busy = false; setView('gallery'); showToast('Livre retiré de ta bibliothèque.',true);
+    const reply = await request('delete',{id:book.id,revision:book.revision}); removed = reply.book; books = books.filter(b => b.id !== book.id); galleryDirty = true; dialog.close(); busy = false; setView('gallery'); showToast('Livre retiré de ta bibliothèque.', {undo:true});
   } catch (error) { dialog.querySelector('.cl-dialog-error').textContent = error.message; }
   finally { busy = false; dialog.querySelectorAll('button').forEach(button => button.disabled = false); }
 };
