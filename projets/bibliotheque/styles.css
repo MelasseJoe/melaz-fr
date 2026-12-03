@@ -103,6 +103,12 @@
   #bibliotheque .cl-book-detail .cl-form-status{grid-area:status;margin:8px 0}
   #bibliotheque .cl-book-detail .cl-form-status:empty{display:none}
   #bibliotheque .cl-book-detail .cl-source{grid-area:source;display:inline-flex;align-items:center;min-height:44px;margin:0}
+  #bibliotheque .cl-book-detail--manhwa {
+    grid-template-areas:"heading heading" "cover cover" "date date" "rating rating" "source remove" "status status";
+    column-gap:12px;
+  }
+  #bibliotheque .cl-book-detail--manhwa .cl-source,
+  #bibliotheque .cl-book-detail--manhwa .cl-remove{align-self:center}
 }
 #bibliotheque .cl-label{display:flex;flex-direction:column;gap:9px;margin-bottom:22px;font-size:14px}
 #bibliotheque .cl-input{color-scheme:light;width:100%;min-width:0;background:var(--input);color:var(--ink);padding:12px 14px;border:1px solid var(--edge);border-radius:4px;min-height:46px;font-size:16px;outline-offset:3px}
