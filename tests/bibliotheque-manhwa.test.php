@@ -42,7 +42,7 @@ manhwaCheck($ordinary['kind']==='book' && array_column($repo->all(1),'title')===
 $dir=sys_get_temp_dir().'/anilist-test-'.bin2hex(random_bytes(5));$calls=0;
 $catalog=new Bibliotheque\Catalog($dir,function($url,$payload) use (&$calls,$reply) {
  $calls++;manhwaCheck($url==='https://graphql.anilist.co' && $payload['variables']['search']==='Solo & Leveling','endpoint fixe et recherche transmise comme variable GraphQL');
- manhwaCheck(str_contains($payload['query'],'countryOfOrigin: "KR"') && str_contains($payload['query'],'isAdult: false') && str_contains($payload['query'],'perPage: 12') && str_contains($payload['query'],'format_in: [MANGA, ONE_SHOT]'),'filtrage serveur : manhwa, douze résultats et pas de romans');
+ manhwaCheck(str_contains($payload['query'],'countryOfOrigin: "KR"') && str_contains($payload['query'],'isAdult: false') && str_contains($payload['query'],'perPage: 24') && str_contains($payload['query'],'format_in: [MANGA, ONE_SHOT]'),'filtrage serveur : manhwa, vingt-quatre résultats et pas de romans');
  return $reply;
 });
 try {

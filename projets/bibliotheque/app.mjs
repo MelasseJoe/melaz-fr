@@ -11,8 +11,8 @@ const addButton = root.querySelector('.cl-add');
 const dialog = root.querySelector('.cl-remove-dialog');
 const editionDialog = root.querySelector('.cl-edition-dialog');
 const toast = root.querySelector('.cl-toast');
-let books = [], today = parisToday(), view = 'gallery', selectedId = null, draft = null, busy = false, ready = false;
-let results = [], lastQuery = '', searchController = null, searchGeneration = 0, removed = null, columnCount = columns();
+let books = [], today = parisToday(), view = 'gallery', selectedId = null, draft = null, manualDraft = false, busy = false, ready = false;
+let results = [], nextSearchPage = null, lastQuery = '', searchController = null, searchGeneration = 0, removed = null, columnCount = columns();
 let searchKind = 'book';
 let editionSession = null;
 let pendingEdition = null;
@@ -90,7 +90,7 @@ function moveCover(snapshot, target, duration) {
 function columns() { return root.querySelector('.cl-stage').getBoundingClientRect().width <= 570 ? 2 : 4; }
 async function request(action, data, signal) {
   const url = new URL('api.php', location.href); url.searchParams.set('action', action);
-  if (action === 'search') { url.searchParams.set('q', data); url.searchParams.set('kind', searchKind); }
+  if (action === 'search') { url.searchParams.set('q', data.query); url.searchParams.set('kind', data.kind); url.searchParams.set('page', String(data.page)); }
   if (action === 'editions') {
     url.searchParams.set('work', data.workKey);
     url.searchParams.set('offset', String(data.offset));
@@ -309,37 +309,124 @@ function addReloadAction(form) {
   if (form.querySelector('[data-reload]')) return;
   const button = document.createElement('button'); button.type = 'button'; button.className = 'cl-quiet'; button.dataset.reload = ''; button.textContent = 'Recharger la bibliothèque'; button.onclick = () => load(); form.append(button);
 }
-function startAdd() { if (!ready || busy) return; lastQuery = ''; results = []; draft = null; searchKind = 'book'; setView('search'); content.querySelector('[name="query"]')?.focus({preventScroll:true}); }
+function startAdd() { if (!ready || busy) return; lastQuery = ''; results = []; nextSearchPage = null; draft = null; searchKind = 'book'; setView('search'); content.querySelector('[name="query"]')?.focus({preventScroll:true}); }
+const addIcons={search:'M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',arrow:'M4 12h16m-6-6 6 6-6 6',back:'M20 12H4m6-6-6 6 6 6',book:'M4 4h6a3 3 0 0 1 2 1 3 3 0 0 1 2-1h6v15h-6a3 3 0 0 0-2 1 3 3 0 0 0-2-1H4Zm8 1v15',phone:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm3 17h4',pencil:'m15 5 4 4M4 20l5-1L20 8a2.8 2.8 0 0 0-4-4L5 15Z',check:'m5 12 4 4L19 6',plus:'M12 5v14M5 12h14'};
+const addIcon=(name,cls='')=>`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${addIcons[name]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const searchFields = {
+  book: {label:'Titre, auteur ou ISBN', placeholder:'Quel livre as-tu terminé ?'},
+  manhwa: {label:'Titre du manhwa', placeholder:'Quel manhwa as-tu terminé ?'},
+};
 function renderSearch() {
   const manhwa = searchKind === 'manhwa';
-  content.innerHTML = `${backMarkup()}<section class="cl-search-page"><h1>Ajouter une lecture</h1><div class="cl-catalog-choice" role="group" aria-label="Type de lecture"><button type="button" data-kind="book" aria-pressed="${!manhwa}">Livres</button><button type="button" data-kind="manhwa" aria-pressed="${manhwa}">Manhwa</button></div><form class="cl-search-form"><label class="cl-label">${manhwa ? 'Titre du manhwa' : 'Titre, auteur ou ISBN'}<input class="cl-input" type="search" name="query" minlength="2" maxlength="160" autocomplete="off" value="${e(lastQuery)}" placeholder="${manhwa ? 'Quel manhwa as-tu terminé ?' : 'Quel livre as-tu terminé ?'}" required></label><button type="submit" class="cl-primary">Rechercher</button></form><p class="cl-search-status" role="status"></p><div class="cl-search-results"></div><button class="cl-quiet cl-manual" type="button">Ajouter un ${manhwa ? 'manhwa' : 'livre'} manuellement</button></section>`;
+  const {label, placeholder} = searchFields[searchKind];
+  content.innerHTML = `${backMarkup()}<section class="cl-search-page">
+    <h1>Ajouter une lecture</h1>
+    <div class="cl-catalog-choice" role="group" aria-label="Type de lecture">
+      <button type="button" data-kind="book" aria-pressed="${!manhwa}">${addIcon('book')} Livres</button>
+      <button type="button" data-kind="manhwa" aria-pressed="${manhwa}">${addIcon('phone')} Manhwa</button>
+    </div>
+    <form class="cl-search-form" role="search">
+      <label class="cl-search-label" for="cl-query">${label}</label>
+      <div class="cl-search-control">
+        ${addIcon('search', 'cl-search-icon')}
+        <input class="cl-input" id="cl-query" type="search" name="query" enterkeyhint="search" minlength="2" maxlength="160" autocomplete="off" value="${e(lastQuery)}" placeholder="${placeholder}" required>
+        <button type="submit" class="cl-primary" aria-label="Rechercher">${addIcon('arrow')}</button>
+      </div>
+    </form>
+    <p class="cl-search-status" role="status"></p>
+    <div class="cl-search-results"></div>
+    <div class="cl-search-actions">
+      <button class="cl-primary cl-search-more" type="button" hidden>Voir plus de résultats</button>
+      <button class="cl-quiet cl-manual" type="button">${addIcon('pencil')} Saisir une lecture manuellement</button>
+    </div>
+  </section>`;
   showResults();
-  content.querySelectorAll('[data-kind]').forEach(button => button.onclick = () => {
+  const choice = content.querySelector('.cl-catalog-choice');
+  const form = content.querySelector('.cl-search-form');
+  choice.querySelectorAll('[data-kind]').forEach(button => button.onclick = () => {
     if (searchKind === button.dataset.kind) return;
-    cancelSearch(); searchKind = button.dataset.kind; lastQuery = ''; results = []; render();
-    content.querySelector('[name="query"]').focus({preventScroll:true});
+    cancelSearch();
+    choice.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false');
+    button.setAttribute('aria-pressed', 'true');
+    searchKind = button.dataset.kind;
+    lastQuery = '';
+    results = [];
+    nextSearchPage = null;
+    form.elements.query.value = '';
+    form.elements.query.placeholder = searchFields[searchKind].placeholder;
+    form.querySelector('label').textContent = searchFields[searchKind].label;
+    form.querySelector('button').disabled = false;
+    content.querySelector('.cl-search-more').disabled = false;
+    const status = content.querySelector('.cl-search-status');
+    status.textContent = '';
+    status.setAttribute('role', 'status');
+    showResults();
   });
-  content.querySelector('.cl-manual').onclick = () => chooseBook({kind:searchKind,title:'',author:'',workKey:null,editionKey:null,coverId:null,anilistId:null,coverUrl:null});
-  content.querySelector('.cl-search-form').onsubmit = async event => {
-    event.preventDefault(); const form = event.currentTarget; if (!form.reportValidity()) return;
-    cancelSearch(); const generation = searchGeneration; searchController = new AbortController(); const controller = searchController;
-    lastQuery = form.elements.query.value.trim(); if (lastQuery.length < 2) return;
-    const status = content.querySelector('.cl-search-status'); const button = form.querySelector('button'); button.disabled = true; status.textContent = manhwa ? 'Recherche dans AniList…' : 'Recherche dans Open Library…'; status.setAttribute('role','status');
-    results = []; content.querySelector('.cl-search-results').replaceChildren();
-    try { const reply = await request('search', lastQuery, AbortSignal.any([controller.signal,AbortSignal.timeout(20000)])); if (view !== 'search' || generation !== searchGeneration) return; results = reply.books; showResults(true); }
-    catch (error) { if (view === 'search' && generation === searchGeneration && !controller.signal.aborted) { status.textContent = error.message; status.setAttribute('role','alert'); } }
-    finally { if (view === 'search' && generation === searchGeneration) button.disabled = false; }
+  content.querySelector('.cl-manual').onclick = () => chooseBook({kind:searchKind,title:'',author:'',workKey:null,editionKey:null,coverId:null,anilistId:null,coverUrl:null}, true);
+  content.querySelector('.cl-search-more').onclick = () => {
+    if (nextSearchPage !== null) loadSearchPage(lastQuery, nextSearchPage);
   };
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (!form.reportValidity()) return;
+    const query = form.elements.query.value.trim();
+    if (query.length >= 2) loadSearchPage(query, 1);
+  };
+}
+
+async function loadSearchPage(query, page) {
+  const submit = content.querySelector('.cl-search-form button');
+  const more = content.querySelector('.cl-search-more');
+  if (submit.disabled) return;
+  cancelSearch();
+  const generation = searchGeneration;
+  const controller = new AbortController();
+  searchController = controller;
+  const kind = searchKind;
+  const status = content.querySelector('.cl-search-status');
+  if (page === 1) {
+    lastQuery = query;
+    results = [];
+    nextSearchPage = null;
+    showResults();
+  }
+  submit.disabled = more.disabled = true;
+  status.setAttribute('role', 'status');
+  status.textContent = page > 1 ? 'Chargement des résultats suivants…' :
+    kind === 'manhwa' ? 'Recherche dans AniList…' : 'Recherche dans Open Library…';
+  const timeout = setTimeout(() => controller.abort(), 20000);
+  try {
+    const reply = await request('search', {query, kind, page}, controller.signal);
+    if (view !== 'search' || generation !== searchGeneration) return;
+    const seen = new Set(results.map(book => book.workKey ?? book.anilistId));
+    for (const book of reply.books) {
+      const key = book.workKey ?? book.anilistId;
+      if (key != null && seen.has(key)) continue;
+      seen.add(key);
+      results.push(book);
+    }
+    nextSearchPage = Number.isInteger(reply.nextPage) && reply.nextPage > page ? reply.nextPage : null;
+    showResults(true);
+  } catch (error) {
+    if (view !== 'search' || generation !== searchGeneration) return;
+    status.textContent = controller.signal.aborted ? 'La recherche prend trop de temps. Réessaie dans un instant.' : error.message;
+    status.setAttribute('role', 'alert');
+  } finally {
+    clearTimeout(timeout);
+    if (generation === searchGeneration) submit.disabled = more.disabled = false;
+  }
 }
 function showResults(searched = false) {
   const target = content.querySelector('.cl-search-results'); if (!target) return;
   const manhwa = searchKind === 'manhwa';
-  if (searched || results.length) content.querySelector('.cl-search-status').textContent = results.length ? `${results.length} ${manhwa ? (results.length === 1 ? 'manhwa trouvé' : 'manhwa trouvés') : (results.length === 1 ? 'livre trouvé' : 'livres trouvés')}. Choisis le tien.` : manhwa ? 'Aucun manhwa trouvé. Essaie un autre titre ou la saisie manuelle.' : 'Aucun livre trouvé. Essaie un autre titre, un ISBN ou la saisie manuelle.';
+  content.querySelector('.cl-search-more').hidden = nextSearchPage === null;
+  if (searched || results.length) content.querySelector('.cl-search-status').textContent = results.length ? `${results.length} ${manhwa ? (results.length === 1 ? 'manhwa trouvé' : 'manhwa trouvés') : (results.length === 1 ? 'livre trouvé' : 'livres trouvés')}. Choisis le tien.` : nextSearchPage !== null ? 'Aucun résultat sur cette page. Tu peux afficher les suivants.' : manhwa ? 'Aucun manhwa trouvé. Essaie un autre titre ou la saisie manuelle.' : 'Aucun livre trouvé. Essaie un autre titre, un ISBN ou la saisie manuelle.';
   target.innerHTML = results.map((book, i) => `<button class="cl-result" type="button" data-result="${i}" aria-label="Choisir ${e(book.title)}, ${e(book.author)}"><span class="cl-result-cover">${bookCover(book)}</span><span><span class="cl-result-title">${e(book.title)}</span><span class="cl-result-author">${e(book.author)}</span></span></button>`).join('');
   target.querySelectorAll('[data-result]').forEach(button => button.onclick = () => chooseBook(results[Number(button.dataset.result)]));
   wireImages(target);
 }
-function chooseBook(book) {
+function chooseBook(book, manual = false) {
+  manualDraft = manual;
   draft = {...book,id:makeId(),date:today,rating:null};
   setView('add');
   if (draft.workKey) pickDraftEdition();
@@ -355,13 +442,15 @@ function pickDraftEdition() {
 }
 function renderAdd() {
   const manhwa = draft.kind === 'manhwa';
-  content.innerHTML = `${backMarkup(manhwa ? 'Rechercher un autre manhwa' : 'Rechercher un autre livre')}<div class="cl-form-wrap"><div class="cl-display" role="img" aria-label="Couverture du livre à ajouter">${bookCover({...draft,title:draft.title || 'Le titre de ton livre',author:draft.author || 'Son auteur'},'L')}</div><section><h1>${manhwa ? 'Un manhwa de plus.' : 'Un livre de plus.'}</h1><form><label class="cl-label">${manhwa ? 'Titre du manhwa' : 'Titre du livre'}<input class="cl-input" name="title" type="text" maxlength="200" value="${e(draft.title)}" required></label><label class="cl-label">Auteur ou autrice<input class="cl-input" name="author" type="text" maxlength="200" value="${e(draft.author)}" required></label>${draft.workKey ? '<button class="cl-quiet cl-pick-edition" type="button">Choisir l’édition</button>' : ''}${readingFields(draft)}<button class="cl-primary" type="submit">Ajouter à ma bibliothèque</button><p class="cl-form-status" role="status"></p></form></section></div>`;
+  content.innerHTML = `${backMarkup('Revenir à la recherche')}<div class="cl-form-wrap${manualDraft ? ' cl-form-wrap--manual' : ''}">${manualDraft ? '' : `<div class="cl-display" role="img" aria-label="Couverture du livre à ajouter">${bookCover({...draft,title:draft.title || 'Le titre de ton livre',author:draft.author || 'Son auteur'},'L')}</div>`}<section><h1>${manualDraft ? 'Ta lecture terminée.' : manhwa ? 'Un manhwa de plus.' : 'Un livre de plus.'}</h1><form><label class="cl-label">${manhwa ? 'Titre du manhwa' : 'Titre du livre'}<input class="cl-input" name="title" type="text" maxlength="200" value="${e(draft.title)}" required></label><label class="cl-label">Auteur ou autrice<input class="cl-input" name="author" type="text" maxlength="200" value="${e(draft.author)}" required></label>${draft.workKey ? '<button class="cl-quiet cl-pick-edition" type="button">Choisir l’édition</button>' : ''}${readingFields(draft)}<button class="cl-primary cl-save-reading" type="submit">${manualDraft ? addIcon('plus') : ''}Ajouter à ma bibliothèque</button><p class="cl-form-status" role="status"></p></form></section></div>`;
   const form = content.querySelector('form');
   wireRating(form);
   wireDatePicker(form, today);
   content.querySelector('.cl-pick-edition')?.addEventListener('click', pickDraftEdition);
-  form.elements.title.oninput = event => { content.querySelector('.cl-fallback-title').textContent = event.target.value || 'Le titre de ton livre'; };
-  form.elements.author.oninput = event => { content.querySelector('.cl-fallback-author').textContent = event.target.value || 'Son auteur'; };
+  if (!manualDraft) {
+    form.elements.title.oninput = event => { content.querySelector('.cl-fallback-title').textContent = event.target.value || 'Le titre de ton livre'; };
+    form.elements.author.oninput = event => { content.querySelector('.cl-fallback-author').textContent = event.target.value || 'Son auteur'; };
+  }
   form.onsubmit = async event => {
     event.preventDefault(); if (busy || !validateFields(form)) return;
     Object.assign(draft, fieldValues(), {title:form.elements.title.value.trim(),author:form.elements.author.value.trim()});

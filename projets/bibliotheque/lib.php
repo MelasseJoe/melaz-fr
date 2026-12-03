@@ -144,11 +144,13 @@ final class Books
     }
 }
 
+const SEARCH_PAGE_SIZE = 24;
+
 function normalizeSearch(array $data): array
 {
     if (!isset($data['docs']) || !is_array($data['docs'])) throw new LibraryError('Open Library a renvoyé une réponse inattendue. Réessaie dans un instant.');
     $result = []; $seen = [];
-    foreach (array_slice($data['docs'], 0, 12) as $doc) {
+    foreach (array_slice($data['docs'], 0, SEARCH_PAGE_SIZE) as $doc) {
         if (!is_array($doc)) continue;
         try {
             $work = $doc['key'] ?? null;
@@ -222,7 +224,7 @@ function normalizeManhwa(array $response): array
     $media = $response['data']['Page']['media'] ?? null;
     if (!empty($response['errors']) || !is_array($media) || !array_is_list($media)) throw new LibraryError('La réponse AniList n’a pas pu être lue. Réessaie dans un instant.');
     $result = []; $seen = [];
-    foreach (array_slice($media, 0, 12) as $entry) {
+    foreach (array_slice($media, 0, SEARCH_PAGE_SIZE) as $entry) {
         if (!is_array($entry) || ($entry['countryOfOrigin'] ?? null) !== 'KR' || ($entry['type'] ?? null) !== 'MANGA' || ($entry['isAdult'] ?? true) !== false) continue;
         try {
             $id = anilistId($entry['id'] ?? null);
@@ -249,17 +251,34 @@ final class Catalog
     public function __construct(private string $directory, ?callable $transport = null) { $this->transport = $transport ? \Closure::fromCallable($transport) : null; }
     public function search(string $query): array
     {
-        $query = text($query, 160, 'La recherche');
-        if (preg_match_all('/./us', $query) < 2) throw new LibraryError('Saisis au moins deux caractères.', 422, 'invalid_input');
-        $url = 'https://openlibrary.org/search.json?' . http_build_query(['q' => $query, 'lang' => 'fr', 'limit' => 12, 'fields' => 'key,title,author_name,cover_i,cover_edition_key,editions'], '', '&', PHP_QUERY_RFC3986);
-        return $this->cached('fr:v2:' . strtolower($query), $url, normalizeSearch(...));
+        return $this->searchPage($query, 1)['books'];
     }
-    public function manhwa(string $query): array
+    public function searchPage(string $query, int $page): array
     {
         $query = text($query, 160, 'La recherche');
         if (preg_match_all('/./us', $query) < 2) throw new LibraryError('Saisis au moins deux caractères.', 422, 'invalid_input');
-        $payload = ['query' => 'query ($search: String!) { Page(page: 1, perPage: 12) { media(search: $search, type: MANGA, countryOfOrigin: "KR", format_in: [MANGA, ONE_SHOT], isAdult: false, sort: SEARCH_MATCH) { id type countryOfOrigin isAdult title { english romaji native } coverImage { extraLarge large } staff(perPage: 25) { edges { role node { name { full } } } } } } }', 'variables' => ['search' => $query]];
-        return $this->cached('anilist:v1:' . strtolower($query), 'https://graphql.anilist.co', normalizeManhwa(...), $payload);
+        $url = 'https://openlibrary.org/search.json?' . http_build_query(['q' => $query, 'lang' => 'fr', 'limit' => SEARCH_PAGE_SIZE, 'page' => $page, 'fields' => 'key,title,author_name,cover_i,cover_edition_key,editions'], '', '&', PHP_QUERY_RFC3986);
+        return $this->cached('fr:v4:' . $page . ':' . strtolower($query), $url, static function (array $data) use ($page): array {
+            $books = normalizeSearch($data);
+            $total = $data['numFound'] ?? $data['num_found'] ?? null;
+            $hasMore = count($data['docs']) > 0 && (is_int($total) ? $total > $page * SEARCH_PAGE_SIZE : count($data['docs']) === SEARCH_PAGE_SIZE);
+            return ['books' => $books, 'nextPage' => $hasMore && $page < 1000 ? $page + 1 : null];
+        });
+    }
+    public function manhwa(string $query): array
+    {
+        return $this->manhwaPage($query, 1)['books'];
+    }
+    public function manhwaPage(string $query, int $page): array
+    {
+        $query = text($query, 160, 'La recherche');
+        if (preg_match_all('/./us', $query) < 2) throw new LibraryError('Saisis au moins deux caractères.', 422, 'invalid_input');
+        $payload = ['query' => 'query ($search: String!, $page: Int!) { Page(page: $page, perPage: ' . SEARCH_PAGE_SIZE . ') { pageInfo { hasNextPage } media(search: $search, type: MANGA, countryOfOrigin: "KR", format_in: [MANGA, ONE_SHOT], isAdult: false, sort: SEARCH_MATCH) { id type countryOfOrigin isAdult title { english romaji native } coverImage { extraLarge large } staff(perPage: 25) { edges { role node { name { full } } } } } } }', 'variables' => ['search' => $query, 'page' => $page]];
+        return $this->cached('anilist:v3:' . $page . ':' . strtolower($query), 'https://graphql.anilist.co', static function (array $data) use ($page): array {
+            $books = normalizeManhwa($data);
+            $hasMore = ($data['data']['Page']['pageInfo']['hasNextPage'] ?? false) === true;
+            return ['books' => $books, 'nextPage' => $hasMore && $page < 1000 ? $page + 1 : null];
+        }, $payload);
     }
     public function editions(string $work, int $offset = 0, string $group = 'all'): array
     {

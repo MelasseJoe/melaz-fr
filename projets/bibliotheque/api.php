@@ -23,8 +23,10 @@ try {
             $kind = $_GET['kind'] ?? 'book';
             if (!is_string($kind) || !in_array($kind, ['book', 'manhwa'], true)) throw new Bibliotheque\LibraryError('Le type de recherche est invalide.', 422, 'invalid_input');
             $directory = getenv('LIBRARY_CACHE_DIR') ?: dirname(__DIR__, 3) . '/.open-library-cache';
-            if ($kind === 'manhwa') respond(200, ['books' => (new Bibliotheque\Catalog($directory . '/anilist'))->manhwa($query)]);
-            respond(200, ['books' => (new Bibliotheque\Catalog($directory))->search($query)]);
+            $page = $_GET['page'] ?? '1';
+            if (!is_string($page) || !preg_match('/^(?:[1-9][0-9]{0,2}|1000)$/D', $page)) throw new Bibliotheque\LibraryError('La page de recherche est invalide.', 422, 'invalid_input');
+            if ($kind === 'manhwa') respond(200, (new Bibliotheque\Catalog($directory . '/anilist'))->manhwaPage($query, (int) $page));
+            respond(200, (new Bibliotheque\Catalog($directory))->searchPage($query, (int) $page));
         }
         if ($action === 'editions') {
             $work = Bibliotheque\key($_GET['work'] ?? null, 'work');

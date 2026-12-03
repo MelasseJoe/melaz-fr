@@ -82,7 +82,7 @@ $catalog = new Bibliotheque\Catalog($directory,function($url) use (&$calls,&$req
 try {
     $a = $catalog->search('titre & ISBN'); $b = $catalog->search('titre & ISBN');
     check($a === $b && $calls === 1,'cache partagé évitant un second appel catalogue');
-    check(str_starts_with($requested,'https://openlibrary.org/search.json?') && str_contains($requested,'q=titre%20%26%20ISBN') && str_contains($requested,'limit=12') && str_contains($requested,'lang=fr'),'URL fixe, recherche encodée, langue française et limite serveur');
+    check(str_starts_with($requested,'https://openlibrary.org/search.json?') && str_contains($requested,'q=titre%20%26%20ISBN') && str_contains($requested,'limit=24') && str_contains($requested,'lang=fr'),'URL fixe, recherche encodée, langue française et limite serveur');
     $start = microtime(true);
     $catalog->search('autre titre');
     check($calls === 2 && microtime(true) - $start >= 1.0, 'recherches successives espacées sans bloquer le choix d’édition');
