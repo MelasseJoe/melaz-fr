@@ -23,7 +23,10 @@ function placeSaveControls() {
   const slot=$(mobileLayout.matches?'#bottom-save-slot':'#workbench-save-slot');
   if(saveControls.parentElement!==slot)slot.append(saveControls);
 }
-mobileLayout.addEventListener('change',placeSaveControls);
+mobileLayout.addEventListener('change',()=>{
+  placeSaveControls();
+  view.querySelectorAll('.machine-line').forEach(syncMachineLine);
+});
 placeSaveControls();
 
 // Petites mises à jour du DOM : les contrôles gardent leur focus et leur identité.
@@ -112,22 +115,45 @@ function machineLine(id,count) {
   return count ? `<div class="machine-line" data-machine="${id}" data-count="${count}" aria-hidden="true"></div>` : '';
 }
 
+function machineIcon(id) {
+  const img=document.createElement('img');
+  img.src=`machines/${id}.png`;
+  img.width=36;
+  img.height=36;
+  img.loading='lazy';
+  img.decoding='async';
+  img.alt='';
+  return img;
+}
+
 function syncMachineLine(line) {
   const count=Number(line.dataset.count);
-  while(line.childElementCount>count)line.lastElementChild.remove();
-  if(line.childElementCount===count)return;
-  const icons=document.createDocumentFragment();
-  for(let i=line.childElementCount;i<count;i++){
-    const img=document.createElement('img');
-    img.src=`machines/${line.dataset.machine}.png`;
-    img.width=36;
-    img.height=36;
-    img.loading='lazy';
-    img.decoding='async';
-    img.alt='';
-    icons.append(img);
+  const packSize=mobileLayout.matches&&count>=10 ? (count>=30?10:5) : 1;
+  const grouped=packSize>1;
+  const slots=Math.ceil(count/packSize);
+  if(line.firstElementChild&&line.firstElementChild.classList.contains('machine-pack')!==grouped){
+    line.replaceChildren();
   }
-  line.append(icons);
+  while(line.childElementCount>slots)line.lastElementChild.remove();
+  const additions=document.createDocumentFragment();
+  for(let i=line.childElementCount;i<slots;i++){
+    const icon=machineIcon(line.dataset.machine);
+    if(grouped){
+      const pack=document.createElement('span');
+      pack.className='machine-pack';
+      pack.append(icon,document.createElement('b'));
+      additions.append(pack);
+    }else{
+      additions.append(icon);
+    }
+  }
+  line.append(additions);
+  if(!grouped)return;
+  for(let i=0;i<slots;i++){
+    const quantity=`×${Math.min(packSize,count-i*packSize)}`;
+    const label=line.children[i].lastElementChild;
+    if(label.textContent!==quantity)label.textContent=quantity;
+  }
 }
 
 function atelier() {
@@ -208,7 +234,7 @@ function voyages() {
     +`<div class="section-heading"><h3>Les commandes</h3></div><p class="intro">Échange un surplus contre une ressource qui te manque. Chaque livraison augmente le coût et la récompense de la suivante.</p>`
     +[0,1,2].map(i=>{const c=E.contract(state,i),done=state.contracts[i]>=25;return row(`contract-${i}`,c.name,done?'Toutes les commandes de cette série ont été livrées.':`La livraison rapporte ${fmt(c.amount*(1+.2*state.talents[33]),labels[c.reward])}.`,button(done?'Terminée':'Livrer','contract',i,!done&&state[c.pay]>=c.cost&&(state.challenge!==2||c.reward!=='ideas'))+(done?'':costs([[c.cost,c.pay]])),`${state.contracts[i]} / 25`);}).join('')
     +`<div class="section-heading"><h3>La boîte à trouvailles</h3></div><p class="intro">Chaque niveau d’une trouvaille apporte son bonus permanent. Tu les conserves après chaque Transmission.</p>`
-    +D.RELICS.map((r,i)=>{const done=state.relics[i]>=r.max,cost=r.cost*3**state.relics[i];return row(`relic-${i}`,r.name,`${r.effect==='prix'||r.effect==='vitesse'?'−':'+'}${fmt(r.power*100)} % ${r.effect==='prix'?'sur le prix des machines':r.effect==='vitesse'?'sur la durée des voyages':`de ${r.effect==='héritage'?'savoir-faire':r.effect==='clic'?'bonbons au clic':r.effect}`} par niveau.`,button(done?'Complète':state.relics[i]?'Améliorer':'Collectionner','relic',i,!done&&state.essences>=cost)+(done?'':costs([[cost,'essences']])),`${state.relics[i]} / ${r.max}`);}).join('');
+    +D.RELICS.map((r,i)=>{const done=state.relics[i]>=r.max,cost=r.cost*3**state.relics[i];return row(`relic-${i}`,r.name,`${r.effect==='prix'||r.effect==='vitesse'?'−':'+'}${fmt(r.power*100)} % ${r.effect==='prix'?'sur le prix des machines':r.effect==='vitesse'?'sur la durée des voyages':`de ${r.effect==='héritage'?'savoir-faire':r.effect==='clic'?'bonbons au clic':r.effect}`} par niveau.`,button(done?'Complète':state.relics[i]?'Améliorer':'Acquérir','relic',i,!done&&state.essences>=cost)+(done?'':costs([[cost,'essences']])),`${state.relics[i]} / ${r.max}`);}).join('');
 }
 
 function talentStatus(node) {
@@ -347,17 +373,17 @@ function render(force=false) {
 }
 function moveTabIndicator(animate=false) {
   const current=tabsTrack.querySelector('[aria-current="page"]');
-  const from=animate && !tabsIndicator.hidden && tabsTrack.hasAttribute('data-indicator')
-    ? tabsIndicator.getBoundingClientRect() : null;
-  for(const motion of tabsIndicator.getAnimations())motion.cancel();
   tabsIndicator.hidden=!current;
-  if(!current)return;
-  tabsIndicator.style.left=`${current.offsetLeft}px`;
-  tabsIndicator.style.top=`${current.offsetTop}px`;
-  tabsIndicator.style.width=`${current.offsetWidth}px`;
-  tabsIndicator.style.height=`${current.offsetHeight}px`;
+  const motions=tabsIndicator.getAnimations();
+  if(!current){motions.forEach(motion=>motion.cancel());return;}
+  const target={left:`${current.offsetLeft}px`,top:`${current.offsetTop}px`,width:`${current.offsetWidth}px`,height:`${current.offsetHeight}px`};
+  if(Object.entries(target).every(([key,value])=>tabsIndicator.style[key]===value))return;
+  const from=(animate||motions.length>0)&&tabsTrack.hasAttribute('data-indicator')
+    ? tabsIndicator.getBoundingClientRect() : null;
+  motions.forEach(motion=>motion.cancel());
+  Object.assign(tabsIndicator.style,target);
   tabsTrack.setAttribute('data-indicator','');
-  if(from && !matchMedia('(prefers-reduced-motion: reduce)').matches){
+  if(from && !reducedMotion.matches){
     const to=tabsIndicator.getBoundingClientRect();
     if(to.width>0)tabsIndicator.animate(
       [{transform:`translate(${from.left-to.left}px,${from.top-to.top}px) scaleX(${from.width/to.width})`},{transform:'none'}],
@@ -374,9 +400,9 @@ function switchTab(tab,animate=false) {
   allocationPreview=null;
   activeTab=tab;
   document.querySelectorAll('.tabs [data-tab]').forEach(b=>b.getAttribute('data-tab')===tab?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));
-  moveTabIndicator(animate);
   view.setAttribute('aria-label',tab==='heritage'?'Héritage':tab==='succes'?'Succès':tab==='defi'?'Défi':tab);render(true);view.focus({preventScroll:true});
   if(tab==='heritage'){fitTree();centerTree();}
+  moveTabIndicator(animate);
 }
 function fitTree() {
   const viewport=$('.tree-viewport');

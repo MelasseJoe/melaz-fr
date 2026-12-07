@@ -281,6 +281,16 @@ progress::-moz-progress-bar{background:var(--stripe)}
 .locked-note,.empty{color:var(--muted);font-size:.875rem;line-height:1.5;padding:16px 0}
 .machine-line{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:4px}
 .machine-line img{flex:none;object-fit:contain}
+.machine-pack{
+  display:inline-flex;
+  align-items:center;
+  gap:3px;
+  padding:0 6px 0 2px;
+  border:1px solid var(--line);
+  border-radius:6px;
+  background:var(--surface);
+}
+.machine-pack b{font:500 .75rem var(--font-data);color:var(--accent-text);font-variant-numeric:tabular-nums}
 .item-title h3:has(>.recipe-swatch){display:flex;align-items:center;gap:10px}
 .recipe-swatch{
   display:inline-block;
@@ -493,6 +503,7 @@ dialog strong{color:var(--ink)}
   .item-actions{max-width:132px}
   .primary,.secondary{padding:8px 10px}
   .machine-line img{width:30px;height:30px}
+  .machine-pack img{width:23px;height:23px}
   #bottom-save-slot{margin-top:24px;padding-top:8px;border-top:1px solid var(--line);text-align:center}
 }
 @media(max-width:420px){
