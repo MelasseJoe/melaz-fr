@@ -16,7 +16,7 @@ La singularité vient du papier de confiseur rose, du bonbon emballé et du regi
 
 La forme, la texture et l'éclairage portent le rendu : corps arrondi un peu aplati, rayures crème qui se raccordent tout autour, papier plissé et collerettes. Matière satinée avec vernis doux, panneaux de lumière de studio et ombre discrète. La couleur suit la recette ; le papier est une version plus claire de la même teinte.
 
-Rotation linéaire de 24 secondes autour de l'axe X du bonbon, de gauche à droite. La caméra reste fixe et les compteurs restent immobiles. Cette animation continue est une demande explicite pour l'identité visuelle du jeu ; elle constitue l'exception aux mouvements occasionnels de l'interface.
+Rotation linéaire de 21,5 secondes autour de l'axe X du bonbon, de gauche à droite. La caméra reste fixe et les compteurs restent immobiles. Cette animation continue est une demande explicite pour l'identité visuelle du jeu ; elle constitue l'exception aux mouvements occasionnels de l'interface.
 
 La rotation est automatique, sans bouton de pause. Elle s'arrête hors écran et en arrière-plan, puis reprend à son angle courant sans tour de rattrapage. La réduction des mouvements impose un rendu statique. Le dessin SVG garde exactement le même bouton de fabrication si WebGL est indisponible.
 

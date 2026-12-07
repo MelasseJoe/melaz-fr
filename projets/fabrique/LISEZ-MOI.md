@@ -18,17 +18,18 @@ Les sources sont prêtes à transférer ; le travail local ne publie pas automat
 
 - 16 moyens de production, achats par 1, 10, 25 ou maximum et sept paliers de rendement par machine.
 - Bonbons, idées et essences : investissements de production, recherche et exploration.
-- Quatre orientations avec compromis ; jusqu'à 50 % de la production consacrée aux essais.
+- Jusqu'à 50 % de la production consacrée aux essais.
 - Six recherches à niveaux, 12 recettes sélectionnables et maîtrises permanentes.
-- Six destinations, jusqu'à trois équipes, voyages automatiques et récompenses connues au départ.
+- Six destinations, jusqu'à trois équipes, départs manuels et récompenses connues au départ.
 - Trois séries de 25 commandes et 12 trouvailles à dix niveaux.
-- Transmissions, nouvelles marques et Renaissances, avec affichage des pertes et des acquis avant confirmation.
-- 36 talents répartis en six branches, prérequis, rangs et remboursement intégral lors d'une réattribution qui recommence l'atelier.
-- Six améliorations de maison et trois lois permanentes.
-- Six défis à cinq difficultés, contraintes effectives et récompenses permanentes.
-- Carnet de statistiques, huit étapes narratives et manuel intégré.
-- Automates : rendement marginal, diversification ou machine ciblée ; budget par passage et fréquence améliorables.
-- Bonbon 3D satiné, papier plissé, couleur liée à la recette et rotation automatique de 24 secondes autour de son axe horizontal. Arrêt hors écran et en arrière-plan, rendu statique avec réduction des mouvements. Le SVG reste jouable sans WebGL.
+- Une Transmission unique, avec gain immédiat et seuil du prochain point.
+- Une carte radiale avec 45 talents dans six branches, dont six talents de maison et trois talents stellaires. Tous s’achètent avec du savoir-faire.
+- Onglet Défi avec six défis à cinq difficultés et des récompenses permanentes.
+- Carnet de statistiques et de médailles, avec manuel intégré dans les réglages.
+- Vitrine de 60 succès, organisée en 15 familles et quatre finitions. Les cases verrouillées masquent leurs pictogrammes et révèlent un indice au clic. Les succès restent acquis après une Transmission et sont effacés en cas de remise à zéro. Les sauvegardes antérieures créditent les objectifs déductibles des données conservées.
+- Fournées spéciales à déclencher dans l'Atelier, lots préparés pendant l'absence et médailles permanentes dans le Carnet.
+- Seize petits PNG dans `machines/`, affichés en ligne dans l’Atelier.
+- Bonbon 3D satiné, papier plissé, couleur liée à la recette et rotation automatique de 21,5 secondes autour de son axe horizontal. Arrêt hors écran et en arrière-plan, rendu statique avec réduction des mouvements. Le SVG reste jouable sans WebGL.
 
 Le nouveau rendu utilise `candy-3d.mjs` et le dossier `vendor/` (Three.js r160 et sa licence MIT). Les transférer avec `index.html`, `styles.css` et `app.mjs` ; aucune modification de base de données. Le moteur visuel se charge séparément et n'intervient dans aucun calcul de production.
 
@@ -36,9 +37,9 @@ Les compétences Three.js Materials, Lighting et Performance ont ensuite servi �
 
 ## Production pendant l'absence
 
-Le moteur est indépendant de l'interface et reçoit l'état et un instant. Il avance jusqu'au prochain événement : maîtrise d'une recette, déblocage, fin de voyage ou achat automatique. Il applique alors les dépenses et les changements de rendement avant de poursuivre.
+Le moteur est indépendant de l'interface et reçoit l'état et un instant. Il avance jusqu'au prochain changement de rendement ou à la fin d'un voyage. Les lots prêts sont recalculés séparément. Chaque dépense est décidée par le joueur.
 
-La durée d'absence n'est pas plafonnée. Une même durée produit les mêmes résultats, qu'elle soit simulée d'un coup ou en plusieurs ouvertures. Un voyage n'est récompensé qu'une fois ; une répétition doit pouvoir être financée. Les recherches sont des investissements immédiats et les ascensions demandent une décision du joueur.
+Quand le jeu est fermé ou en arrière-plan, les machines produisent des bonbons et des idées à 50 % du rendement actif. Les voyages en cours et les lots suivent l'heure réelle. La durée d'absence n'est pas plafonnée et chaque voyage lancé est récompensé une seule fois.
 
 L'heure du serveur sert de référence à l'ouverture, à la synchronisation et au retour au premier plan. La progression active s'appuie sur une horloge monotone. Le service worker public du hub n'est pas modifié : **progresser pendant la fermeture ne signifie pas pouvoir rouvrir le hub sans connexion Internet**.
 
@@ -48,11 +49,13 @@ L'heure du serveur sert de référence à l'ouverture, à la synchronisation et 
 - Écritures conditionnées à la révision du compte ; aucune fusion silencieuse entre deux appareils.
 - Identifiant de tentative et empreinte pour rejouer exactement une écriture dont la réponse s'est perdue.
 - Une copie précédente en ligne ; copie locale de récupération avant importation, restauration ou résolution de conflit.
+- « Repartir de zéro » remplace la partie par un atelier neuf et efface les copies de récupération du jeu sur cet appareil et, à la synchronisation, en ligne. Les fichiers exportés restent importables.
+- Les sauvegardes et exports d'origine sont convertis à l'ouverture. Les points investis dans l'ancienne branche Automatisation sont remboursés. Voyages réguliers devient Carnet des routes en conservant son rang. Les marques et les étoiles non dépensées sont converties en savoir-faire. Les rangs acquis sont conservés. La conversion ne demande aucune migration SQL.
 - Un seul onglet actif par compte et par origine, via Web Locks ; les autres restent en consultation et n'écrivent pas dans la copie locale.
 - Export JSON avec version et empreinte SHA-256 ; validation intégrale et récapitulatif avant importation. L'empreinte détecte une modification du fichier, sans prétendre empêcher la triche.
 - Pas de classement compétitif : le serveur valide et conserve les états du moteur côté navigateur, il ne rejoue pas chaque décision du joueur.
 
-Pour une partie de plusieurs années, conserver aussi des exports personnels. Les nombres sont représentés en virgule flottante JavaScript et affichés en notation scientifique au-delà de 10^15 ; la limite de calcul des ressources est 10^200, bien au-delà des économies simulées.
+Pour une partie de plusieurs années, conserver aussi des exports personnels. L’interface affiche les ressources dans les mêmes unités que le moteur et les sauvegardes. Les grands nombres sont affichés en toutes lettres après le montant, selon l’échelle longue française (million, milliard, billion, billiard, etc.).
 
 ## Vérifier
 

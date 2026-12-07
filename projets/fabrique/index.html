@@ -3,9 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-  <meta name="theme-color" content="#fff8fa" media="(prefers-color-scheme: light)">
-  <meta name="theme-color" content="#251d28" media="(prefers-color-scheme: dark)">
-  <meta name="description" content="La Fabrique : un bonbon, des idées et toute une histoire à construire. Jeu de gestion avec production pendant l’absence et héritage permanent.">
+  <meta name="theme-color" content="#fffaf4">
+  <meta name="description" content="La Fabrique, jeu de gestion d’une usine de bonbons avec production pendant l’absence et arbre de talents.">
   <title>La Fabrique — Melaz</title>
   <link rel="icon" href="../../assets/favicon.jpg" type="image/jpeg">
   <link rel="manifest" href="../../manifest.webmanifest">
@@ -19,8 +18,8 @@
   <link rel="stylesheet" href="../../assets/fonts.css">
   <link rel="stylesheet" href="../../assets/auth/session.css?v=20261113-alignment-1">
   <script defer src="../../assets/auth/session.js?v=20261102-remember-1"></script>
-  <link rel="stylesheet" href="styles.css?v=20261203-rotation-auto-3">
-  <script type="module" src="app.mjs?v=20261203-rotation-auto-3"></script>
+  <link rel="stylesheet" href="styles.css?v=20261208-confiserie">
+  <script type="module" src="app.mjs?v=20261208-confiserie"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -31,6 +30,14 @@
       <path d="M87 40h21l-28 79H66c-3-3-5-7-7-11Zm42 0h21l-28 79h-21Z" fill="#fff8fa" opacity=".88"/>
       <rect x="55" y="39" width="110" height="80" rx="33" fill="none" stroke="var(--accent,#ad365e)" stroke-width="2.5"/>
     </symbol>
+    <symbol id="nav-atelier" viewBox="0 0 24 24"><path d="M3 20V9l6 3V8l6 4V4h4l2 16ZM7 16h1m4 0h1m4 0h1"/></symbol>
+    <symbol id="nav-recherche" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v7l-6 8a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-6-8V3M7 15h10m-5 3h.01"/></symbol>
+    <symbol id="nav-voyages" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5Z"/></symbol>
+    <symbol id="nav-recettes" viewBox="0 0 24 24"><path d="m9 8-2-5-4 4 5 2m8 6 5 2-4 4-2-5m1.5-7.5a5 5 0 0 0-7 0l-1 1a5 5 0 0 0 7 7l1-1a5 5 0 0 0 0-7ZM9 15l6-6"/></symbol>
+    <symbol id="nav-heritage" viewBox="0 0 24 24"><path d="M12 19V9m0 7-6-4V9m6 7 6-4V9"/><circle cx="12" cy="6" r="2"/><circle cx="6" cy="7" r="2"/><circle cx="18" cy="7" r="2"/><circle cx="12" cy="20" r="1"/></symbol>
+    <symbol id="nav-defi" viewBox="0 0 24 24"><path d="M5 21V4m0 1c5-5 8 4 14 0v10c-6 4-9-5-14 0"/></symbol>
+    <symbol id="nav-carnet" viewBox="0 0 24 24"><path d="M12 6a9 9 0 0 0-9-1v14a9 9 0 0 1 9 1 9 9 0 0 1 9-1V5a9 9 0 0 0-9 1Zm0 0v14M6 9h3m-3 4h3m6-4h3m-3 4h3"/></symbol>
+    <symbol id="nav-succes" viewBox="0 0 24 24"><circle cx="12" cy="9" r="5"/><path d="m8 13-3 7 4-1 2 2 1-7m4-1 3 7-4-1-2 2-1-7m0-7v4m-2-2h4"/></symbol>
   </svg>
   <div class="app">
     <header class="topbar">
@@ -39,35 +46,53 @@
     </header>
     <main id="game" aria-busy="true">
       <aside class="workbench" aria-label="Ma fabrique">
-        <div class="brand"><h1>La Fabrique<span class="brand-dot">.</span></h1><p id="chapter">Tout commence par un bonbon</p></div>
+        <div class="brand"><h1>La Fabrique</h1></div>
         <div class="candy-stage">
-          <button type="button" class="candy-button" data-action="click" aria-label="Fabriquer un bonbon" disabled>
+          <button type="button" class="candy-button" data-action="click" aria-label="Fabriquer des bonbons" disabled>
             <svg class="candy-fallback" aria-hidden="true" viewBox="0 0 220 160"><use href="#candy"></use></svg>
           </button>
+          <span class="candy-sparks" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
           <span class="click-feedback" id="click-feedback" aria-hidden="true"></span>
           <span class="recipe-label" id="recipe-label">Le classique</span>
         </div>
-        <div class="stock"><span id="stock">0</span><span>bonbons disponibles</span></div>
-        <p class="production-rate"><strong id="production-rate">0</strong> bonbon/s <span id="click-rate">1 par clic</span></p>
-        <dl class="wallet"><div><dt><span class="resource-icon science">✧</span> Idées</dt><dd id="ideas">0</dd></div><div><dt><span class="resource-icon essence">◇</span> Essences</dt><dd id="essences">0</dd></div></dl>
+        <div class="production">
+          <div class="stock"><span id="stock">0</span><span>bonbons disponibles</span></div>
+          <p class="production-rate"><strong id="production-rate">0 bonbon/s</strong><span id="click-rate">1 par clic</span></p>
+        </div>
+        <dl class="wallet"><div><dt><img class="resource-icon" src="resources/ideas.png" width="27" height="27" alt=""> Idées</dt><dd id="ideas">0</dd></div><div><dt><img class="resource-icon" src="resources/essences.png" width="27" height="27" alt=""> Essences</dt><dd id="essences">0</dd></div></dl>
         <div class="goal" id="goal"></div>
-        <div class="save-line"><span id="save-status" role="status">Ouverture de la fabrique…</span><button type="button" data-action="sync" class="text-button">Synchroniser</button></div>
-        <button type="button" class="text-button part-button" data-tab="partie">Ma partie et les sauvegardes</button>
+        <div id="workbench-save-slot">
+          <div class="save-controls" id="save-controls">
+            <div class="save-line"><span id="save-status" role="status">Ouverture de la fabrique…</span><button type="button" data-action="sync" class="text-button">Synchroniser</button></div>
+            <button type="button" class="text-button part-button" data-tab="partie">Ma partie et les sauvegardes</button>
+          </div>
+        </div>
       </aside>
       <div class="register">
         <nav class="tabs" aria-label="Les activités de la fabrique">
-          <button type="button" data-tab="atelier" aria-current="page">Atelier</button>
-          <button type="button" data-tab="recherche">Recherche</button>
-          <button type="button" data-tab="recettes">Recettes</button>
-          <button type="button" data-tab="voyages">Voyages</button>
-          <button type="button" data-tab="heritage">Héritage</button>
-          <button type="button" data-tab="carnet">Carnet</button>
+          <div class="tabs-track">
+            <span class="tabs-indicator" aria-hidden="true"></span>
+            <div class="tabs-row" role="group" aria-label="Production et ressources">
+              <button type="button" data-tab="atelier" aria-current="page"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#nav-atelier"></use></svg>Atelier</button>
+              <button type="button" data-tab="recherche"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#nav-recherche"></use></svg>Recherche</button>
+              <button type="button" data-tab="voyages"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#nav-voyages"></use></svg>Voyages</button>
+            </div>
+            <div class="tabs-row tabs-row-strategy" role="group" aria-label="Stratégies">
+              <button type="button" data-tab="recettes"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#nav-recettes"></use></svg>Recettes</button>
+              <button type="button" data-tab="heritage"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#nav-heritage"></use></svg>Héritage</button>
+              <button type="button" data-tab="defi"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#nav-defi"></use></svg>Défi</button>
+            </div>
+            <div class="tabs-row tabs-row-records" role="group" aria-label="Bilan et collections">
+              <button type="button" data-tab="carnet"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#nav-carnet"></use></svg>Carnet</button>
+              <button type="button" data-tab="succes"><svg aria-hidden="true" viewBox="0 0 24 24"><use href="#nav-succes"></use></svg>Succès</button>
+            </div>
+          </div>
         </nav>
         <div id="notice" class="notice" role="status" hidden></div>
         <section id="view" tabindex="-1" aria-label="Atelier"><p class="loading">On ouvre les volets de la confiserie…</p></section>
       </div>
+      <div id="bottom-save-slot"></div>
     </main>
-    <footer>Une petite fabrique. Beaucoup de possibilités.</footer>
   </div>
   <dialog id="game-dialog" aria-labelledby="dialog-title"><h2 id="dialog-title"></h2><div id="dialog-body"></div><div id="dialog-actions" class="dialog-actions"></div></dialog>
   <input type="file" id="import-file" accept="application/json,.json" hidden>

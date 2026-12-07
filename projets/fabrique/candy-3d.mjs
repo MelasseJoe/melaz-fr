@@ -1,57 +1,7 @@
 // Petit objet de confiserie autonome. Aucun lien avec les ressources ou la sauvegarde du jeu.
 // Three.js r160 est servi localement ; le SVG reste disponible pendant le chargement.
-const TURN_MS=24000;
+const TURN_MS=21500;
 const FRAME_MS=1000/30;
-
-function surface(THREE,sample,along,around=64,reverse=false) {
-  const positions=[],uvs=[],indices=[];
-  for(let i=0;i<=along;i++)for(let j=0;j<=around;j++){
-    positions.push(...sample(i/along,j/around));uvs.push(i/along,j/around);
-    if(i<along&&j<around){
-      const a=i*(around+1)+j,b=a+around+1;
-      indices.push(...(reverse?[a,a+1,b,b,a+1,b+1]:[a,b,a+1,b,b+1,a+1]));
-    }
-  }
-  const geometry=new THREE.BufferGeometry();
-  geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
-  geometry.setAttribute('uv',new THREE.Float32BufferAttribute(uvs,2));
-  geometry.setIndex(indices);geometry.computeVertexNormals();
-  // La couture UV ne doit pas introduire une couture dans l'éclairage.
-  const normals=geometry.attributes.normal;
-  for(let i=0;i<=along;i++){
-    const first=i*(around+1),last=first+around;
-    const n=new THREE.Vector3().fromBufferAttribute(normals,first).add(new THREE.Vector3().fromBufferAttribute(normals,last)).normalize();
-    normals.setXYZ(first,n.x,n.y,n.z);normals.setXYZ(last,n.x,n.y,n.z);
-  }
-  return geometry;
-}
-
-function candyGeometry(THREE) {
-  const body=surface(THREE,(u,v)=>{
-    const x=(u-.5)*1.92,theta=v*Math.PI*2;
-    const radius=Math.max(0,1-Math.abs(x/.96)**4)**.34;
-    return [x,.56*radius*Math.sin(theta),.43*radius*Math.cos(theta)];
-  },48);
-  const ends=[-1,1].map(side=>surface(THREE,(u,v)=>{
-    const theta=v*Math.PI*2,twist=theta+1.65*(1-u);
-    const radius=(.12+.39*u**1.05)*(1+(.07+.15*u)*Math.cos(8*theta+2*u));
-    return [side*(.925+.73*u+.022*Math.sin(8*theta)*u**4),radius*Math.sin(twist),radius*.72*Math.cos(twist)];
-  },20,64,side<0));
-  return {body,ends};
-}
-
-// Les deux papiers, puis les deux collerettes, bougent chacun d'un seul bloc.
-function mergeSurfaces(THREE,parts) {
-  const count=parts.reduce((n,g)=>n+g.attributes.position.count,0),merged=new THREE.BufferGeometry(),indices=[];
-  for(const name of ['position','normal','uv']){
-    const size=parts[0].attributes[name].itemSize,values=new Float32Array(count*size);let offset=0;
-    for(const part of parts){values.set(part.attributes[name].array,offset);offset+=part.attributes[name].array.length;}
-    merged.setAttribute(name,new THREE.BufferAttribute(values,size));
-  }
-  let offset=0;
-  for(const part of parts){for(const index of part.index.array)indices.push(index+offset);offset+=part.attributes.position.count;part.dispose();}
-  merged.setIndex(indices);merged.computeBoundingSphere();return merged;
-}
 
 function finishTexture(THREE) {
   // Une seule petite carte scalaire : relief en rouge, rugosité en vert.
@@ -71,7 +21,7 @@ function stripeTexture(THREE) {
   const context=canvas.getContext('2d');
   if(!context)throw new Error('Texture indisponible');
   const texture=new THREE.CanvasTexture(canvas);texture.colorSpace=THREE.SRGBColorSpace;
-  texture.wrapS=texture.wrapT=THREE.RepeatWrapping;
+  texture.wrapS=texture.wrapT=THREE.RepeatWrapping;texture.flipY=false;
   return {texture,paint(color){
     context.fillStyle=color;context.fillRect(0,0,canvas.width,canvas.height);
     context.fillStyle='#fff1db';
@@ -111,7 +61,9 @@ function groundShadow(THREE) {
 
 export async function mountCandy(button,{onStats}={}) {
   if(!button)return null;
-  const THREE=await import('./vendor/three.module.mjs');
+  const [THREE,{GLTFLoader}]=await Promise.all([
+    import('./vendor/three.module.mjs'),import('./vendor/GLTFLoader.mjs'),
+  ]);
   if(!button.isConnected)return null;
   const canvas=document.createElement('canvas');canvas.className='candy-canvas';canvas.setAttribute('aria-hidden','true');
   let renderer;
@@ -126,33 +78,47 @@ export async function mountCandy(button,{onStats}={}) {
   renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.02;
   renderer.setClearColor(0,0);
   const scene=new THREE.Scene(),camera=new THREE.OrthographicCamera(-2,2,1.5,-1.5,.1,30);
-  camera.position.set(0,.65,6);camera.lookAt(0,-.02,0);
-  let environment;
-  try {environment=studioEnvironment(THREE,renderer);scene.environment=environment.texture;}
-  catch {renderer.dispose();return null;}
+  camera.position.set(.35,.76,6);camera.lookAt(0,-.04,0);
+  let model,environment;
+  const materials=new Set();
+  try {
+    model=(await new GLTFLoader().loadAsync(new URL('./resources/candy.glb?v=20261208-print',import.meta.url).href)).scene;
+    model.traverse(part=>{if(part.isMesh)materials.add(part.material);});
+    if(!button.isConnected)throw new Error('Bonbon hors de la page');
+    environment=studioEnvironment(THREE,renderer);scene.environment=environment.texture;
+  } catch {
+    model?.traverse(part=>part.geometry?.dispose());
+    for(const material of materials){
+      material.map?.image?.close?.();
+      material.map?.dispose();
+      material.dispose();
+    }
+    renderer.dispose();
+    renderer.forceContextLoss();
+    return null;
+  }
+
   const texture=stripeTexture(THREE);texture.texture.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
   const finish=finishTexture(THREE);
-  // En r160, envMapIntensity règle aussi scene.environment ; les guides r186
-  // utilisent la nouvelle propriété scene.environmentIntensity, absente ici.
-  const materials={
-    body:new THREE.MeshPhysicalMaterial({map:texture.texture,bumpMap:finish,bumpScale:.004,roughnessMap:finish,roughness:.34,metalness:0,
-      clearcoat:.9,clearcoatRoughness:.19,ior:1.47,envMapIntensity:.8,dithering:true}),
-    paper:new THREE.MeshStandardMaterial({bumpMap:finish,bumpScale:.009,roughness:.58,metalness:0,side:THREE.DoubleSide,envMapIntensity:.7,dithering:true}),
-    neck:new THREE.MeshStandardMaterial({roughness:.4,metalness:0,envMapIntensity:.7}),
-  };
-  const geometry=candyGeometry(THREE),candy=new THREE.Group(),pose=new THREE.Group();
-  candy.add(new THREE.Mesh(geometry.body,materials.body));
-  candy.add(new THREE.Mesh(mergeSurfaces(THREE,geometry.ends),materials.paper));
-  const neck=new THREE.TorusGeometry(.124,.017,8,40);
-  candy.add(new THREE.Mesh(mergeSurfaces(THREE,[-1,1].map(side=>neck.clone().rotateY(Math.PI/2).translate(side*.98,0,0))),materials.neck));neck.dispose();
-  pose.rotation.y=-.12;pose.add(candy);scene.add(pose);
-  candy.children.forEach(part=>{part.matrixAutoUpdate=false;part.updateMatrix();});
+  const paperTint=new THREE.Color('#fff5ef'),neckTint=new THREE.Color('#fff1db');
+  for(const material of materials){
+    material.envMapIntensity=.78;
+    material.bumpMap=finish;
+    material.bumpScale=material.name==='Candy_Print' ? .005 : .012;
+    if(material.name==='Candy_Print'){
+      material.map?.image?.close?.();
+      material.map?.dispose();
+      material.map=texture.texture;
+    }
+  }
+  const candy=new THREE.Group(),pose=new THREE.Group();
+  candy.add(model);pose.rotation.y=-.12;pose.add(candy);scene.add(pose);
   const shadow=groundShadow(THREE);if(shadow)scene.add(shadow);
   scene.add(new THREE.HemisphereLight('#fff7ee','#917489',.65));
   for(const [color,intensity,position] of [['#fff5ed',2.4,[-2.8,3,4]],['#f3f5ff',.65,[3,1,2]],['#ffe8ed',1.4,[1,2,-3]]]){
     const light=new THREE.DirectionalLight(color,intensity);light.position.set(...position);scene.add(light);
   }
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)'),dark=matchMedia('(prefers-color-scheme: dark)');
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
   let intersecting=true,contextLost=false,destroyed=false,ready=false,contextEpoch=0,lastTime=null,lastPaint=0,angle=-.2,color='';
   button.append(canvas);
 
@@ -165,10 +131,14 @@ export async function mountCandy(button,{onStats}={}) {
   }
   function palette() {
     const next=button.style.getPropertyValue('--accent').trim()||'#b34565';if(next===color)return;
-    color=next;texture.paint(color);materials.paper.color.set(color).lerp(new THREE.Color('#fff5ef'),.28);
-    materials.neck.color.set(color).lerp(new THREE.Color('#fff1db'),.12);draw();
+    color=next;texture.paint(color);
+    for(const material of materials){
+      if(material.name==='Candy_Print')material.color.set(0xffffff);
+      if(material.name==='Candy_Wrapper')material.color.set(color).lerp(paperTint,.32);
+      if(material.name==='Candy_Crimp')material.color.set(color).lerp(neckTint,.09);
+    }
+    draw();
   }
-  function theme() {if(shadow)shadow.material.opacity=dark.matches ? .6 : 1;draw();}
   function resize() {
     const {width,height}=button.getBoundingClientRect();if(!width||!height)return;
     camera.top=2*height/width;camera.bottom=-camera.top;camera.updateProjectionMatrix();renderer.setSize(width,height,false);draw();
@@ -201,19 +171,19 @@ export async function mountCandy(button,{onStats}={}) {
   const resizeObserver=new ResizeObserver(resize);resizeObserver.observe(button);
   const styleObserver=new MutationObserver(palette);styleObserver.observe(button,{attributes:true,attributeFilter:['style']});
   const intersection=new IntersectionObserver(entries=>{intersecting=entries[0].isIntersecting;syncMotion();});intersection.observe(button);
-  document.addEventListener('visibilitychange',syncMotion);reduced.addEventListener('change',syncMotion);dark.addEventListener('change',theme);
+  document.addEventListener('visibilitychange',syncMotion);reduced.addEventListener('change',syncMotion);
   canvas.addEventListener('webglcontextlost',lose);canvas.addEventListener('webglcontextrestored',restore);
   function destroy() {
     if(destroyed)return;destroyed=true;renderer.setAnimationLoop(null);
     resizeObserver.disconnect();styleObserver.disconnect();intersection.disconnect();
-    document.removeEventListener('visibilitychange',syncMotion);reduced.removeEventListener('change',syncMotion);dark.removeEventListener('change',theme);
+    document.removeEventListener('visibilitychange',syncMotion);reduced.removeEventListener('change',syncMotion);
     canvas.removeEventListener('webglcontextlost',lose);canvas.removeEventListener('webglcontextrestored',restore);
-    scene.traverse(object=>{object.geometry?.dispose();});Object.values(materials).forEach(material=>material.dispose());
+    scene.traverse(object=>{object.geometry?.dispose();});for(const material of materials)material.dispose();
     texture.texture.dispose();finish.dispose();environment.dispose();shadow?.material.map.dispose();shadow?.material.dispose();renderer.dispose();renderer.forceContextLoss();canvas.remove();
     button.dataset.visual='svg';window.removeEventListener('pagehide',destroy);
   }
   window.addEventListener('pagehide',destroy);
-  candy.rotation.x=angle;palette();theme();resize();
+  candy.rotation.x=angle;palette();resize();
   try {await renderer.compileAsync(scene,camera);}catch{destroy();return null;}
   if(destroyed)return null;
   ready=true;draw();button.dataset.visual='3d';syncMotion();

@@ -14,88 +14,66 @@ Les bonbons constituent le stock de dépenses principal. La production brute par
 
 Les essences proviennent des voyages et des commandes. Elles financent les recettes et les trouvailles permanentes. Les recettes ont des compromis : caramel pour produire, citron pour cliquer, menthe pour les idées, cassis pour les essences. Changer de recette est libre ; les récompenses et la durée d'un voyage sont déterminées à son départ.
 
-Les quatre orientations sont Équilibre, Grandes séries, Laboratoire et Maison d'exploration. Elles se combinent avec la recette, les talents, les recherches et les consignes des automates.
-
 ### Machines
 
 Prix de la prochaine machine : coût de base × 1,17^quantité possédée × remises. Un achat groupé paie exactement la somme géométrique des prix successifs. Les quantités sont limitées à 1 000 par machine.
 
-Aux quantités 10, 25, 50, 100, 200, 400 et 800, la production de cette machine est multipliée. Les premiers appareils redeviennent donc parfois intéressants à l'approche d'un palier. Le registre affiche le gain marginal du prochain exemplaire, avec les bonus et la répartition actuels.
+Aux quantités 10, 25, 50, 100, 200, 400 et 800, la production de cette machine est multipliée. Les premiers appareils redeviennent donc parfois intéressants à l'approche d'un palier. Le registre affiche le gain pour la quantité choisie et donne le temps approximatif pour récupérer son coût au rendement actuel.
 
-Les moyens avancés demandent aussi une portée de marque ; les deux derniers nécessitent une Renaissance. Un gros stock ne remplace donc pas toute la progression structurelle.
+Les moyens avancés demandent aussi une portée de maison ; les deux derniers exigent d’avoir appris un talent stellaire. Un gros stock ne remplace donc pas toute la progression structurelle.
 
 ### Recherches
 
-Cuisson précise, Gestes de confiseur, Carnet de laboratoire, Logistique, Achats groupés et Extraction d'arômes. Chaque niveau consomme des bonbons et des idées ; les prix augmentent géométriquement. Logistique niveau 3 ouvre l'automatisation avant même la première ascension.
+Cuisson précise, Gestes de confiseur, Carnet de laboratoire, Logistique, Achats groupés et Extraction d'arômes. Chaque niveau consomme des bonbons et des idées. Logistique raccourcit les voyages.
 
 ### Exploration, commandes et collections
 
-Six voyages, de 15 minutes à trois jours avant bonus. Jusqu'à trois équipes, relance automatique via talent et financement requis à chaque départ. Les effets de la recette, de l'orientation et des recherches modifient les récompenses. Des voyages longs permettent d'investir et de planifier pendant une absence prolongée.
+Six voyages, de 15 minutes à trois jours avant bonus. Jusqu'à trois équipes, avec un départ manuel et un financement à chaque envoi. Les voyages en cours se terminent pendant l'absence. Les recettes et les recherches modifient les récompenses.
 
 Trois séries de commandes échangent bonbons contre essences, idées contre essences, ou essences contre idées. Les coûts augmentent plus vite que les premières récompenses : ce sont des arbitrages de surplus, avec 25 paliers par série.
 
-Douze trouvailles possèdent chacune dix niveaux. Leurs effets et les découvertes de recettes traversent les trois ascensions. Les maîtrises de recettes proviennent des quantités produites avec chacune et améliorent la production globale.
+Douze trouvailles possèdent chacune dix niveaux. Leurs effets et les découvertes de recettes sont conservés après chaque Transmission. Les maîtrises de recettes proviennent des quantités produites avec chacune et améliorent la production globale.
 
-## Les trois ascensions
+### Fournées spéciales et médailles
 
-### Transmission
+L'Atelier ouvre les fournées spéciales après 1 000 bonbons produits. La réserve prépare un lot toutes les deux heures, jusqu'à trois lots, même hors ligne. Au retour, le joueur choisit entre une fournée de vitrine (3 minutes de production au rythme actuel) et un essai de laboratoire (6 minutes d'idées au rythme actuel). Les talents améliorent les récompenses et permettent de combiner le choix du lot avec la maîtrise de la recette active.
 
-Seuil de base : 10^8 bonbons produits dans la partie. Le savoir-faire gagné suit une puissance proche de 1/4 de la production relative au seuil, renforcée par les talents, la réputation et les collections. Dépenser les bonbons ne diminue pas le gain d'ascension.
+Le Carnet suit les médailles pour neuf types d'objectifs. Chaque médaille ajoute 1 point au bonus permanent de production. Les objectifs déjà remplis comptent pour les parties existantes.
 
-Réinitialise atelier, bonbons, idées, recherches, orientation, recette sélectionnée et voyages. Conserve le savoir-faire, les talents et tous les acquis supérieurs. Les talents peuvent fournir des machines de départ, des idées, du capital, des recherches transmises et des consignes conservées.
+## La Transmission
 
-### Nouvelle marque
+Le seuil de base reste 100 millions de bonbons produits dans l’atelier. Les premiers points suivent la courbe initiale. Au-delà du quatrième point théorique avant bonus, les gains ralentissent davantage. La carte affiche le gain immédiat, le seuil suivant et une estimation au rythme actuel.
 
-Seuil de base : 500 savoir-faire gagnés dans la lignée, qu'ils aient été dépensés ou non. Récompense en marques selon une racine carrée. Réinitialise aussi le savoir-faire, les talents et le compteur de lignée.
+Une Transmission réinitialise l’atelier, le stock, les idées, les recherches et les voyages en cours. Elle conserve tous les talents, les recettes, les collections, les lots, les essences et les statistiques.
 
-Les marques achètent six améliorations de maison : production, idées, exploration, héritage, franchises de départ et portée géographique. Les marques gagnées dans le monde servent au seuil suivant même si elles ont été dépensées.
-
-### Renaissance
-
-Seuil : 100 marques gagnées dans le monde. Récompense en étoiles selon une racine carrée. Réinitialise aussi les marques et les améliorations de maison. Les lois achetées avec des étoiles restent acquises à travers tous les recommencements.
-
-La première Renaissance termine l'histoire principale. Les usines avancées, recettes, maîtrises, trouvailles, défis et lois constituent les objectifs de complétion après cette fin.
-
-### Acquis toujours conservés
-
-Production historique, essences, recettes connues et maîtrises, trouvailles, progression des commandes, défis réussis, carnet, statistiques et étoiles. Les voyages en cours sont abandonnés lors des recommencements : la confirmation le précise.
+Les anciennes marques et étoiles sont converties une fois, à raison de 40 et 600 savoir-faire par unité. Les rangs acquis sont conservés. Les anciens compteurs de portée restent pris en compte pour l’accès aux machines.
 
 ## Stratégies de talents
 
-36 talents, six branches, prérequis en chaîne et jusqu'à cinq rangs. Les coûts augmentent avec la profondeur et le rang.
+La carte radiale relie 36 talents de base, six talents de maison et trois talents stellaires. Le dernier talent de chaque branche ouvre son talent de maison. Trois branches se prolongent par un talent stellaire. Les rangs avancés coûtent davantage de savoir-faire.
 
 - Industrie : cadence, paliers, remises, synergie des machines, interaction avec la recherche.
-- Exploration : durée, rendement, équipes, répétition, rapports et diversité des parfums.
+- Exploration : durée, rendement, équipes, carnet des routes, rapports et diversité des parfums.
 - Savoir : idées, coût des recherches, valorisation des essais, recettes et maîtrise.
 - Héritage : savoir-faire, capital, notes et machines transmises, bonus de lignée.
-- Automatisation : contremaître, fréquence, trésorerie, commandes groupées et conservation des consignes.
+- Fournées : récompenses des lots, maîtrise de la recette, finition manuelle et consignes de recherche.
 - Maîtrise : clic, contribution de la production au clic, pratique, commandes, défis et polyvalence.
 
 La réattribution rembourse tous les points et recommence l'atelier sans récompense d'ascension. Elle permet d'expérimenter sans bloquer une partie de plusieurs années dans un choix initial.
 
 ## Défis
 
-Sans les mains, Petit atelier, À l'ancienne, Le goût du classique, Sans contremaître et Production mesurée. Chaque défi possède cinq difficultés ; la cible est multipliée par 100 après chaque réussite. Les contraintes s'appliquent dans le moteur, aux actions manuelles comme aux automatismes.
+Sans les mains, Petit atelier, À l'ancienne, Le goût du classique, À feu régulier et Production mesurée. Chaque défi possède cinq difficultés. La cible est multipliée par 100 après chaque réussite. Les contraintes s'appliquent dans le moteur.
 
 Une réussite fournit du savoir-faire et un bonus permanent de production. Entrer, valider ou abandonner recommence l'atelier ; les ascensions ordinaires sont suspendues pendant le défi.
 
 ## Calibrage initial et vérification
 
-Le moteur accepte une horloge injectée. Les tests comparent notamment un mois calculé d'un coup à une simulation minute par minute avec voyages et achats automatiques ; les ressources et les machines concordent à la précision numérique près. Un test couvre trois années sans plafond d'absence et la répétition du même instant sans double crédit.
+Le moteur accepte une horloge injectée. Les tests comparent notamment un mois calculé d'un coup à une simulation minute par minute avec production, voyages en cours et préparation des lots. Un test couvre trois années sans plafond d'absence et la répétition du même instant sans double crédit.
 
 `tests/fabrique.balance.mjs` modélise deux gestionnaires qui réinvestissent, recherchent, choisissent des recettes, apprennent des talents et décident les ascensions. Ils visitent respectivement deux et six fois par jour. Ils effectuent aussi quelques clics pour réamorcer une partie sans capital de départ.
 
-Résultats de la simulation initiale sur 730 jours :
-
-| Repère | Deux visites par jour | Six visites par jour |
-| --- | --- | --- |
-| Première Transmission | 1,5 jour | 0,67 jour |
-| Première nouvelle marque | 22 jours | 12,83 jours |
-| Première Renaissance | 535 jours | 313,33 jours |
-| Recettes connues à deux ans | 10 / 12 | 11 / 12 |
-| Renaissances à deux ans | 1 | 3 |
-
-Ce sont des modèles déterministes de deux stratégies, pas une promesse de durée pour tous les joueurs. Ils ne cherchent pas l'optimum et ne jouent pas les défis. Des stratégies humaines, davantage de clics ou d'autres rythmes peuvent faire mieux. Le rythme doit encore être confronté à des parties réelles avant d'ajouter davantage de ralentissements.
+Le simulateur peut estimer les délais de la première Transmission et des premiers talents de maison et stellaires selon le rythme des visites. Il ne joue pas les défis.
 
 ## Idées conservées pour les évolutions
 
@@ -108,8 +86,7 @@ Les fondations suivantes viennent des propositions initiales et restent utilisab
 - Des défis supplémentaires de spécialisation, de recyclage ou de ressources limitées.
 - Des secrets déclenchés par une stratégie, avec indices dans le carnet et récompenses définies ; aucun simple hasard quotidien requis.
 - Des listes de recherche et d'achats programmés si de futurs projets introduisent des fabrications longues ; les recherches actuelles sont immédiates.
-- Des objectifs de maîtrise après la fin principale, sans empêcher de conclure l'histoire.
-- Des chapitres supplémentaires qui changent les règles du monde, en gardant un seul objet central et des listes lisibles.
+- Des objectifs de maîtrise à long terme.
 
 Les autres univers proposés sont archivés comme réserves de contenu : la forge de La Dernière Braise (atelier, cité, royaumes et création d'étoiles), les souvenirs de L'Archiviste, les installations souterraines de Noyau et les générations de Sylve. Leur intérêt mécanique — transmission, découverte, automatisation et évolution — est repris dans les bonbons ; leurs illustrations et systèmes thématiques ne sont pas nécessaires à cette version.
 

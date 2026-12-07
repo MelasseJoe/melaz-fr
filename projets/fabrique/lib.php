@@ -18,9 +18,13 @@ function levels(mixed $values, array $limits): void
 function validateState(mixed $state, ?int $now = null): array
 {
     check(is_array($state) && !array_is_list($state));
-    keys($state, ['version','createdAt','lastAt','stock','ideas','essences','lifeProduced','runProduced','knowledge','marks','stars','eraKnowledge','worldMarks','machines','research','talents','brandUpgrades','starUpgrades','recipes','recipeProduction','recipe','policy','allocation','relics','challenges','challenge','contracts','auto','expeditions','repeatExpeditions','stats']);
-    check($state['version'] === 1, 'Cette version de sauvegarde n’est pas prise en charge.');
+    $version = $state['version'] ?? null;
+    check(in_array($version, [1, 2, 3, 4], true), 'Cette version de sauvegarde n’est pas prise en charge.');
+    $common = ['version','createdAt','lastAt','stock','ideas','essences','lifeProduced','runProduced','knowledge','marks','stars','eraKnowledge','worldMarks','machines','research','talents','brandUpgrades','starUpgrades','recipes','recipeProduction','recipe','policy','allocation','relics','challenges','challenge','contracts','expeditions','stats'];
+    if ($version >= 4) $common[] = 'achievements';
+    keys($state, array_merge($common, $version === 1 ? ['auto','repeatExpeditions'] : ['batch']));
     foreach (['stock','ideas','essences','lifeProduced','runProduced','knowledge','marks','stars','eraKnowledge','worldMarks'] as $key) number($state[$key]);
+    if ($version >= 3) check($state['marks'] == 0 && $state['stars'] == 0);
     number($state['createdAt'], 1e14); number($state['lastAt'], 1e14);
     check($state['createdAt'] <= $state['lastAt']);
     check($state['lastAt'] <= ($now ?? (int) floor(microtime(true) * 1000)) + 120000, 'L’horloge de la partie est en avance. Recharge le jeu pour la synchroniser.');
@@ -38,10 +42,18 @@ function validateState(mixed $state, ?int $now = null): array
     check(is_array($state['recipeProduction']) && array_is_list($state['recipeProduction']) && count($state['recipeProduction']) === 12);
     foreach ($state['recipeProduction'] as $production) number($production);
     integer($state['policy'], 3); integer($state['challenge'], 5, -1); integer($state['allocation'], 50); check($state['allocation'] % 5 === 0);
-    check(is_bool($state['repeatExpeditions']));
-    check(is_array($state['auto'])); keys($state['auto'], ['enabled','strategy','reserve','target','nextAt']);
-    check(is_bool($state['auto']['enabled'])); integer($state['auto']['strategy'], 2); integer($state['auto']['target'], 15);
-    check(in_array($state['auto']['reserve'], [0,25,50,75], true)); number($state['auto']['nextAt'], 1e14);
+    if ($version === 1) {
+        check(is_bool($state['repeatExpeditions']));
+        check(is_array($state['auto'])); keys($state['auto'], ['enabled','strategy','reserve','target','nextAt']);
+        check(is_bool($state['auto']['enabled'])); integer($state['auto']['strategy'], 2); integer($state['auto']['target'], 15);
+        check(in_array($state['auto']['reserve'], [0,25,50,75], true)); number($state['auto']['nextAt'], 1e14);
+    } else {
+        check(is_array($state['batch']));
+        keys($state['batch'], ['charges','at','used']);
+        integer($state['batch']['charges'], 3);
+        number($state['batch']['at'], (float) $state['lastAt'], (float) $state['createdAt']);
+        integer($state['batch']['used'], 9007199254740991);
+    }
     check(is_array($state['expeditions']) && array_is_list($state['expeditions']) && count($state['expeditions']) === 3);
     foreach ($state['expeditions'] as $trip) {
         if ($trip === null) continue;
@@ -50,6 +62,19 @@ function validateState(mixed $state, ?int $now = null): array
     }
     check(is_array($state['stats'])); keys($state['stats'], ['clicks','transmissions','brands','renaissances','expeditions','contracts','seconds','challengeWins']);
     foreach ($state['stats'] as $stat) number($stat, 9007199254740991);
+    if ($version >= 4) {
+        $achievements = $state['achievements'];
+        check(is_array($achievements));
+        keys($achievements, ['ranks','moulds','largestOrder','bestTransmission','stellarTransmissions','zones','batchBits']);
+        levels($achievements['ranks'], array_fill(0, 15, 4));
+        levels($achievements['batchBits'], array_fill(0, 12, 3));
+        integer($achievements['moulds'], 9007199254740991);
+        integer($achievements['largestOrder'], 1000);
+        number($achievements['bestTransmission']);
+        integer($achievements['stellarTransmissions'], 9007199254740991);
+        check(is_array($achievements['zones']) && array_is_list($achievements['zones']) && count($achievements['zones']) === 6);
+        foreach ($achievements['zones'] as $visited) check(is_bool($visited));
+    }
     return $state;
 }
 
@@ -80,8 +105,10 @@ final class Saves
     {
         check(is_int($input['revision'] ?? null) && $input['revision'] >= 0 && $input['revision'] < 2147483646);
         check(is_string($input['requestId'] ?? null) && preg_match('/^[a-f0-9]{32}$/D', $input['requestId']) === 1);
+        $reset = $input['reset'] ?? false;
+        check(is_bool($reset));
         $state = validateState($input['state'] ?? null);
-        $hash = hash('sha256', json_encode($state, JSON_THROW_ON_ERROR));
+        $hash = hash('sha256', ($reset ? 'reset:' : '') . json_encode($state, JSON_THROW_ON_ERROR));
         $raw = $this->raw($user); $old = $this->decode($raw);
         if ($old['requestId'] === $input['requestId']) {
             check(hash_equals($old['hash'], $hash), 'Cette tentative de sauvegarde a changé. Recharge le jeu.');
@@ -89,7 +116,8 @@ final class Saves
         }
         $conflict = new GameError('Une autre partie a été sauvegardée sur ce compte. Choisis la version à reprendre.', 409, 'conflict');
         if ($old['revision'] !== $input['revision']) throw $conflict;
-        $next = json_encode(['revision'=>$old['revision']+1,'state'=>$state,'backup'=>$old['state'],'requestId'=>$input['requestId'],'hash'=>$hash], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        check($state['version'] >= ($old['state']['version'] ?? 1), 'Cette partie a été mise à jour. Recharge le jeu avant de sauvegarder.');
+        $next = json_encode(['revision'=>$old['revision']+1,'state'=>$state,'backup'=>$reset ? null : $old['state'],'requestId'=>$input['requestId'],'hash'=>$hash], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         check(strlen($next) <= 60000, 'La sauvegarde est trop volumineuse.');
         if ($raw === null) {
             $sql = 'INSERT INTO hub_user_settings (user_id, namespace, settings_json) VALUES (?, ?, ?) ';
