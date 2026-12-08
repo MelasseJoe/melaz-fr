@@ -18,8 +18,8 @@
   <link rel="stylesheet" href="../../assets/fonts.css">
   <link rel="stylesheet" href="../../assets/auth/session.css?v=20261113-alignment-1">
   <script defer src="../../assets/auth/session.js?v=20261102-remember-1"></script>
-  <link rel="stylesheet" href="styles.css?v=20261208-paquets">
-  <script type="module" src="app.mjs?v=20261208-paquets"></script>
+  <link rel="stylesheet" href="styles.css?v=20261208-dock">
+  <script type="module" src="app.mjs?v=20261208-dock-lots"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -41,7 +41,7 @@
   </svg>
   <div class="app">
     <header class="topbar">
-      <a href="../../" class="hub-link">Mes projets</a>
+      <a href="../../" class="hub-link">Hub</a>
       <nav data-hub-account aria-label="Mon compte"></nav>
     </header>
     <main id="game" aria-busy="true">
@@ -93,6 +93,14 @@
       </div>
       <div id="bottom-save-slot"></div>
     </main>
+  </div>
+  <div class="achievement-toast" id="achievement-toast" role="status" aria-atomic="true" data-visible="false">
+    <span data-achievement-toast-icon aria-hidden="true"></span>
+    <span class="achievement-toast-copy">
+      <span data-achievement-toast-label></span>
+      <strong></strong>
+      <span data-achievement-toast-summary></span>
+    </span>
   </div>
   <dialog id="game-dialog" aria-labelledby="dialog-title"><h2 id="dialog-title"></h2><div id="dialog-body"></div><div id="dialog-actions" class="dialog-actions"></div></dialog>
   <input type="file" id="import-file" accept="application/json,.json" hidden>

@@ -5,6 +5,7 @@ import {SaveClient,exportSave,importSave} from './storage.mjs?v=20261206-recette
 import {formatNumber as fmt} from './numbers.mjs?v=20261206-navigation';
 import {mountCandy} from './candy-3d.mjs?v=20261208-blender';
 import {ACHIEVEMENTS} from './achievements.mjs?v=20261206-navigation';
+import {createAchievementNotifier} from './achievement-toast.mjs?v=20261208-dock';
 
 const $=selector=>document.querySelector(selector);
 const esc=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -14,6 +15,8 @@ let isAway=document.hidden,resuming=false,selectedTalent=null,selectedAchievemen
 let state=null,client=null,activeTab='atelier',bulk=1,readOnly=false,unlock=null,noticeTimer=null,lastView=0;
 let allocationPreview=null;
 const view=$('#view'),dialog=$('#game-dialog');
+const achievementTiers=['Bronze','Argent','Or','Platine'];
+const observeAchievements=createAchievementNotifier($('#achievement-toast'),dialog,ACHIEVEMENTS,achievementTiers);
 const tabsTrack=$('.tabs-track'),tabsIndicator=$('.tabs-indicator');
 const candySparks=$('.candy-sparks'),candyCrystals=[...candySparks.children];
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -177,8 +180,8 @@ function atelier() {
     +`<p class="locked-note">${D.MACHINES.length-unlocked.length} moyens de production restent à découvrir. Les machines continuent à travailler pendant ton absence.</p>`;
 }
 function fournées() {
-  if(state.lifeProduced<D.BATCH_UNLOCK)return `<p class="hint">Les fournées spéciales s’ouvrent après ${fmt(D.BATCH_UNLOCK,'bonbons produits')}.</p>`;
   const {charges,at}=state.batch;
+  if(state.lifeProduced<D.BATCH_UNLOCK||charges===0)return '';
   const remaining=(at+D.BATCH_INTERVAL-state.lastAt)/1000;
   const refill=charges===D.BATCH_CAPACITY ? 'Réserve pleine.' : `Prochain lot dans ${duration(remaining)}.`;
   const descriptions=['L’équivalent de 3 min de production actuelle, avant bonus de talents. La fournée compte pour la maîtrise et la Transmission.',
@@ -283,7 +286,6 @@ function heritage() {
       <button type="button" class="text-button tree-zoom" data-tree-zoom>${treeZoomed?'Vue d’ensemble':'Agrandir la carte'}</button>
       <div class="button-row">${secondary('Réattribuer mes talents','respec',undefined,[...state.talents,...state.brandUpgrades,...state.starUpgrades].some(Boolean)&&state.challenge===-1)}</div>`;
 }
-const achievementTiers=['Bronze','Argent','Or','Platine'];
 function succes() {
   const {ranks}=state.achievements;
   const total=ACHIEVEMENTS.reduce((sum,family)=>sum+family.levels.length,0);
@@ -352,6 +354,7 @@ function partie() {
 const renderers={atelier,recherche,recettes,voyages,heritage,carnet,defi,succes,partie};
 function render(force=false) {
   if(!state)return;
+  observeAchievements(state);
   const r=E.rates(state);
   const stock=$('#stock'),stockText=fmt(state.stock);
   stock.textContent=stockText;
@@ -423,6 +426,7 @@ function act(action,message) {
 }
 function catchUp({offline=isAway,show=false}={}) {
   if(!state||readOnly||client.conflicted)return;
+  observeAchievements(state);
   const report=E.advance(state,client.now(),{offline});client.mark();render(true);
   const batches=state.lifeProduced>=D.BATCH_UNLOCK ? report.batches : 0;
   if(show&&offline&&report.seconds>=60&&(report.produced>0||report.expeditions>0||batches>0))modal('Pendant ton absence',`<p>La fabrique a produit à ${fmt(100*E.OFFLINE_RATE)} % de son rendement pendant <strong>${duration(report.seconds)}</strong>.</p><dl class="offline-results"><div><dt>Bonbons ajoutés au stock</dt><dd>${fmt(report.stock)}</dd></div><div><dt>Idées gagnées</dt><dd>${fmt(report.ideas)}</dd></div><div><dt>Essences gagnées</dt><dd>${fmt(report.essences)}</dd></div><div><dt>Voyages terminés</dt><dd>${fmt(report.expeditions)}</dd></div>${batches>0?`<div><dt>Lots préparés</dt><dd>${batches}</dd></div>`:''}</dl>`);
