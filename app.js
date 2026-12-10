@@ -11,6 +11,7 @@
  page.style.setProperty('--bg-opacity', BACKGROUND_OPACITY);
  page.style.setProperty('--opening', OPENING);
  const paths = {
+  echiquier: '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M12 3v18M3 12h18"/><path fill="currentColor" stroke="none" d="M4 4h8v8H4zm8 8h8v8h-8z"/>',
   candy: '<path d="m7 9-5-3 1 6-1 6 5-3m10-6 5-3-1 6 1 6-5-3"/><rect x="6" y="7" width="12" height="10" rx="4"/><path d="m11 7-3 10m8-10-3 10"/>',
   'list-checks': '<path d="m3 6 2 2 4-4m3 3h9M3 13l2 2 4-4m3 3h9M3 20l2 2 4-4m3 3h9"/>',
   ticket: '<path d="M3 5h18v5a2 2 0 0 0 0 4v5H3v-5a2 2 0 0 0 0-4V5Z"/><path d="M15 5v2m0 3v2m0 3v4M7 9h4m-4 5h4"/>',

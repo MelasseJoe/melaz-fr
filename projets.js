@@ -9,5 +9,5 @@ window.HUB_PROJECTS = [
   { title: 'Bibliothèque', description: 'Tous les livres que j’ai lus', cover: 'bibliotheque', url: './projets/bibliotheque/' },
   { title: 'À tête reposée', description: 'Mes priorités, au clair', icon: 'list-checks', cover: 'plateaux', url: './projets/plateaux/' },
   { title: 'La Fabrique', description: 'Une idée à faire grandir', icon: 'candy', cover: 'fabrique', url: './projets/fabrique/' },
-  { title: 'Projet 6', description: 'À venir', icon: 'ellipsis', url: null }
+  { title: 'Échiquier', description: 'Mes parties et mes progrès', icon: 'echiquier', url: './projets/echiquier/' }
 ];

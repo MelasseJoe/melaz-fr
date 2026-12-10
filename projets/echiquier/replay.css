@@ -1,0 +1,117 @@
+.replay-page {
+  width: min(100%, 1232px);
+  padding: clamp(16px, 3vw, 36px) max(16px, env(safe-area-inset-right, 0px))
+    max(30px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+}
+.game-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(240px, 28%, 322px);
+  align-items: start;
+  gap: clamp(18px, 3vw, 36px);
+}
+.board-with-evaluation {
+  display: grid;
+  grid-template-columns: clamp(12px, 2vw, 22px) minmax(0, 1fr);
+  gap: 6px;
+}
+.game-evaluation {
+  position: relative; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: var(--charcoal);
+}
+.game-evaluation span {
+  position: absolute; inset: 0; background: var(--surface); transform: translateY(50%);
+  transition: transform 180ms ease-in-out;
+}
+.game-evaluation[data-flipped] { background: var(--surface); }
+.game-evaluation[data-flipped] span { background: var(--charcoal); }
+.board-stage { position: relative; }
+.best-move-arrow {
+  position: absolute; inset: 1px; width: calc(100% - 2px); height: calc(100% - 2px);
+  color: #185b83; opacity: .78; pointer-events: none;
+}
+.best-move-arrow line { stroke: currentColor; stroke-width: .22; stroke-linecap: round; }
+.best-move-arrow path { fill: currentColor; }
+#board {
+  display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); aspect-ratio: 1;
+  position: relative; isolation: isolate; overflow: hidden;
+  border: 1px solid #536a58; border-radius: 12px;
+}
+#board::after {
+  content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+  background: url('./pieces/stone.svg') center / 340px 340px;
+  opacity: .23;
+  mix-blend-mode: soft-light;
+}
+.square {
+  position: relative; display: grid; place-items: center; min-width: 0; aspect-ratio: 1;
+  line-height: 1; border: 0; border-radius: 0; padding: 0; cursor: default;
+}
+.square:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; z-index: 4; }
+.square[data-playable] { cursor: grab; touch-action: none; }
+.square[data-selected] { box-shadow: inset 0 0 0 3px #f4e9a1; }
+.square[data-legal] { cursor: pointer; }
+.square[data-legal]::before {
+  content: ""; position: absolute; z-index: 3; pointer-events: none;
+  width: 23%; aspect-ratio: 1; border-radius: 50%; background: rgb(26 53 40 / 50%);
+}
+.square[data-capture]::before { width: 92%; background: transparent; border: 3px solid rgb(26 53 40 / 55%); }
+.dragging-piece { position: fixed; z-index: 10; inset: 0 auto auto 0; pointer-events: none; user-select: none; }
+.piece[data-dragging] { visibility: hidden; }
+.square.light { background: #99ad98; color: #2b4235; }
+.square.dark { background: #637d69; color: #eef4e9; }
+.square.highlight { box-shadow: inset 0 0 0 100px rgb(213 214 110 / 29%); }
+.piece { display: block; position: relative; z-index: 2; width: 88%; height: 88%; pointer-events: none; user-select: none; }
+.square small {
+  position: absolute; z-index: 3;
+  font: 700 clamp(9px, 1.4vw, 15px) / 1 'DM Sans', sans-serif;
+}
+.square .rank { inset: 4px 4px auto auto; }
+.square .file { inset: auto auto 4px 4px; }
+.replay-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-block-start: 10px; }
+.board-controls { display: flex; flex: 1 1 270px; align-items: center; justify-content: center; gap: 5px; }
+.board-controls button {
+  display: inline-grid; flex: 0 0 44px; place-items: center; min-height: 44px; font-size: 18px;
+  border: 1px solid var(--line); background: var(--surface);
+}
+.board-controls button:hover:not(:disabled) { background: var(--raised); }
+.board-controls span { flex: 0 1 130px; font-size: 12px; color: var(--muted); text-align: center; }
+.game-evaluation-score { margin: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.game-evaluation-score strong { color: var(--ink); }
+.variation-toolbar {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
+  margin-block-start: 10px; padding: 6px 6px 6px 12px;
+  border: 1px solid var(--line); border-radius: var(--control); background: var(--surface);
+}
+.variation-toolbar strong { font-size: 13px; }
+.engine-opponent { display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: 13px; cursor: pointer; }
+.engine-opponent input { min-height: 0; width: 18px; height: 18px; accent-color: var(--ink); }
+#opponent-status { margin-block-start: 8px; }
+.promotion-dialog { border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); color: var(--ink); }
+.promotion-dialog::backdrop { background: rgb(25 23 19 / 45%); }
+.promotion-dialog h2 { margin: 0 0 12px; font-size: 18px; }
+.promotion-dialog form { display: flex; flex-wrap: wrap; gap: 6px; }
+.promotion-dialog button {
+  display: grid; place-items: center; width: 48px; height: 48px; padding: 4px;
+  border: 1px solid var(--line); background: var(--page);
+}
+.promotion-dialog img { width: 100%; }
+.game-details { min-width: 0; padding: 20px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--surface); }
+.game-details h1 {
+  margin: 0; font-size: clamp(25px, 3vw, 35px); line-height: 1.12; overflow-wrap: anywhere;
+}
+#game-meta { margin-block: 4px 14px; color: var(--muted); font-size: 13px; }
+.game-details dl { margin: 0 0 12px; font-size: 13px; }
+.game-details dl > div { display: grid; grid-template-columns: minmax(92px, .75fr) minmax(0, 1fr); gap: 8px; border-block-end: 1px solid var(--line); padding-block: 7px; }
+.game-details dt { color: var(--muted); }
+.game-details dd { margin: 0; overflow-wrap: anywhere; }
+#move-list { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; max-height: 246px; overflow-y: auto; margin-block-end: 12px; }
+#move-list button { background: transparent; border: 1px solid var(--line); min-height: 36px; font-size: 13px; }
+#move-list button:hover, #move-list button[aria-current] { background: var(--accent-light); color: var(--accent-dark); }
+@media (max-width: 700px) {
+  .replay-page {
+    padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px));
+  }
+  .game-layout { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .replay-controls { gap: 6px; justify-content: center; }
+  .game-details { padding: 16px; }
+  #move-list button { min-height: 44px; }
+}

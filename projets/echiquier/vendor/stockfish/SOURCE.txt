@@ -1,0 +1,10 @@
+Stockfish.js 19.0.2, Lite single-threaded WebAssembly build
+Copyright Stockfish contributors, Nathan Rugg and Chess.com
+License: GNU GPL version 3 (Copying.txt)
+
+Unmodified release assets:
+https://github.com/nmrugg/stockfish.js/releases/tag/v19.0.2
+
+Corresponding source and build instructions:
+https://github.com/nmrugg/stockfish.js/tree/v19.0.2
+https://github.com/nmrugg/stockfish.js/archive/refs/tags/v19.0.2.tar.gz

@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#fcfaf5">
+  <meta name="referrer" content="no-referrer">
+  <title>Relecture — Échiquier</title>
+  <link rel="icon" href="../../assets/favicon.jpg" type="image/jpeg">
+  <link rel="stylesheet" href="../../assets/fonts.css">
+  <link rel="stylesheet" href="echiquier.css?v=20">
+  <link rel="stylesheet" href="replay.css?v=4">
+  <script type="module" src="game.mjs?v=8"></script>
+</head>
+<body>
+  <header class="masthead">
+    <a class="hub-link" href="./#parties"><span aria-hidden="true">←</span> Historique</a>
+    <a class="brand" href="./#activite">Échiquier<span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span></a>
+  </header>
+  <main class="replay-page">
+    <p id="replay-empty" class="notice">Ouvre une partie depuis l’historique pour la rejouer ici.</p>
+    <div id="game-layout" class="game-layout" hidden>
+      <section id="board-column" aria-label="Échiquier et commandes de relecture">
+        <div class="board-with-evaluation">
+          <div id="game-evaluation" class="game-evaluation" aria-hidden="true"><span id="evaluation-fill"></span></div>
+          <div class="board-stage">
+            <div id="board" role="group" aria-label="Position sur l’échiquier" aria-describedby="best-move-description"></div>
+            <svg id="best-move-arrow" class="best-move-arrow" viewBox="0 0 8 8" aria-hidden="true" focusable="false" hidden>
+              <defs>
+                <marker id="best-move-tip" viewBox="0 0 1 1" markerWidth=".6" markerHeight=".6" refX=".4" refY=".5" orient="auto" markerUnits="userSpaceOnUse">
+                  <path d="M0 0L1 .5 0 1Z"/>
+                </marker>
+              </defs>
+              <line marker-end="url(#best-move-tip)"/>
+            </svg>
+          </div>
+        </div>
+        <div class="replay-controls">
+          <div id="board-controls" class="board-controls">
+            <button type="button" id="first-move" aria-label="Position initiale">«</button>
+            <button type="button" id="prev-move" aria-label="Coup précédent">‹</button>
+            <span id="move-count" aria-live="polite"></span>
+            <button type="button" id="next-move" aria-label="Coup suivant">›</button>
+            <button type="button" id="last-move" aria-label="Position finale">»</button>
+          </div>
+          <p class="game-evaluation-score">Stockfish <strong id="game-evaluation-score" role="status">Analyse…</strong></p>
+          <p class="sr-only" id="best-move-description"></p>
+        </div>
+        <div id="variation-toolbar" class="variation-toolbar" hidden>
+          <strong>Variante</strong>
+          <label class="engine-opponent"><input type="checkbox" id="play-stockfish"> Jouer contre Stockfish</label>
+          <button type="button" class="table-action" id="return-to-game">Revenir à la partie</button>
+        </div>
+        <p id="opponent-status" class="game-evaluation-score" role="status" hidden></p>
+      </section>
+      <section class="game-details" aria-labelledby="game-title">
+        <h1 id="game-title"></h1>
+        <p id="game-meta"></p>
+        <p id="game-error" class="notice" hidden></p>
+        <div id="move-list" role="group" aria-label="Liste des coups"></div>
+        <dl id="game-facts"></dl>
+        <a id="game-original" class="text-link" target="_blank" rel="noopener noreferrer" hidden>Voir la partie sur Chess.com <span aria-hidden="true">↗</span></a>
+      </section>
+    </div>
+  </main>
+  <dialog id="promotion-dialog" class="promotion-dialog" aria-labelledby="promotion-title">
+    <h2 id="promotion-title">Promotion du pion</h2>
+    <form method="dialog" id="promotion-options"></form>
+  </dialog>
+</body>
+</html>
