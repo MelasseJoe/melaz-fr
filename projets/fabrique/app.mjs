@@ -1,8 +1,8 @@
-import {MAP_WIDTH,MAP_HEIGHT,mapCenter,branches,talents} from './talent-map.mjs?v=20261206-recettes-mobile';
-import * as D from './data.mjs?v=20261206-recettes-mobile';
+import {MAP_WIDTH,MAP_HEIGHT,mapCenter,branches,talents} from './talent-map.mjs?v=20261210-ressources';
+import * as D from './data.mjs?v=20261210-ressources';
 import * as E from './engine.mjs?v=20261206-recettes-mobile';
 import {SaveClient,exportSave,importSave} from './storage.mjs?v=20261206-recettes-mobile';
-import {formatNumber as fmt} from './numbers.mjs?v=20261206-navigation';
+import {formatNumber as fmt,formatResource} from './numbers.mjs?v=20261210-decimales';
 import {mountCandy} from './candy-3d.mjs?v=20261208-blender';
 import {ACHIEVEMENTS} from './achievements.mjs?v=20261206-navigation';
 import {createAchievementNotifier} from './achievement-toast.mjs?v=20261208-dock';
@@ -21,6 +21,27 @@ const tabsTrack=$('.tabs-track'),tabsIndicator=$('.tabs-indicator');
 const candySparks=$('.candy-sparks'),candyCrystals=[...candySparks.children];
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const mobileLayout=matchMedia('(max-width:760px)');
+const mobileResources=$('.mobile-resources');
+const mobileStock=$('#mobile-stock'),mobileIdeas=$('#mobile-ideas'),mobileEssences=$('#mobile-essences');
+const resourceIcons=[...mobileResources.querySelectorAll('dt :is(svg,img)')];
+const tabMenu=$('.tabs');
+const RESOURCE_BAR_THRESHOLD=48;
+
+function syncResourceBar() {
+  const visible=mobileLayout.matches&&tabMenu.getBoundingClientRect().top<=RESOURCE_BAR_THRESHOLD;
+  if(visible===(mobileResources.getAttribute('aria-hidden')==='false'))return;
+  mobileResources.setAttribute('aria-hidden',String(!visible));
+  resourceIcons.forEach((icon,index)=>{
+    icon.getAnimations().forEach(animation=>animation.cancel());
+    if(!visible||reducedMotion.matches)return;
+    const x=(index-1)*18;
+    icon.animate([
+      {opacity:0,transform:`translate(${x}px,35px) scale(.9)`},
+      {opacity:1,transform:'none'},
+    ],{duration:220,delay:index*35,fill:'backwards',easing:'cubic-bezier(.23,1,.32,1)'});
+  });
+}
+new IntersectionObserver(syncResourceBar,{rootMargin:`-${RESOURCE_BAR_THRESHOLD}px 0px 0px`,threshold:1}).observe(tabMenu);
 const saveControls=$('#save-controls');
 function placeSaveControls() {
   const slot=$(mobileLayout.matches?'#bottom-save-slot':'#workbench-save-slot');
@@ -28,6 +49,7 @@ function placeSaveControls() {
 }
 mobileLayout.addEventListener('change',()=>{
   placeSaveControls();
+  syncResourceBar();
   view.querySelectorAll('.machine-line').forEach(syncMachineLine);
 });
 placeSaveControls();
@@ -196,8 +218,8 @@ function fournées() {
 }
 function researchRates(allocation) {
   const {raw,candy,ideas}=E.rates({...state,allocation});
-  return `<div><dt>Production totale</dt><dd>${fmt(raw,'bonbons/s')}</dd></div>
-    <div><dt>Vers le stock</dt><dd>${fmt(candy,'bonbons/s')}</dd></div>
+  return `<div><dt>Production totale</dt><dd>${formatResource(raw,'bonbons/s')}</dd></div>
+    <div><dt>Vers le stock</dt><dd>${formatResource(candy,'bonbons/s')}</dd></div>
     <div><dt>Vers la recherche</dt><dd class="science">${fmt(ideas,'idées/s')}</dd></div>`;
 }
 function recherche() {
@@ -228,7 +250,7 @@ function voyages() {
   const available=state.expeditions.slice(0,E.slots(state)).filter(e=>!e).length;
   const active=state.expeditions.map((trip,i)=>trip?row(`trip-${i}`,esc(D.DESTINATIONS[trip.zone].name),`L’équipe ${i+1} revient dans ${duration((trip.endAt-client.now())/1000)} et rapportera ${fmt(trip.reward,'essences')}.`, '<span class="badge">En voyage</span>'):'').join('');
   return heading('La route des parfums','Finance des expéditions pour rapporter des essences. Elles servent à découvrir des recettes et à compléter une collection de trouvailles permanentes.')
-    +`<div class="resource-strip"><span>${available} / ${E.slots(state)} équipe(s) disponible(s)</span><span class="essence">${fmt(state.essences,'essences')}</span></div>${active}`
+    +`<div class="resource-strip"><span>${available} / ${E.slots(state)} équipe(s) disponible(s)</span><span class="essence">${formatResource(state.essences,'essences')}</span></div>${active}`
     +D.DESTINATIONS.map((d,i)=>{
       const plan=E.expeditionPlan(state,i),open=state.lifeProduced>=d.unlock;
       return row(`destination-${i}`,esc(d.name),`${d.description}<br>${duration(plan.duration/1000)} · ${fmt(plan.reward,'essences')}.${open?'':` Accessible après ${fmt(d.unlock,'bonbons produits')}.`}`,
@@ -356,18 +378,22 @@ function render(force=false) {
   if(!state)return;
   observeAchievements(state);
   const r=E.rates(state);
-  const stock=$('#stock'),stockText=fmt(state.stock);
+  const stock=$('#stock'),stockText=formatResource(state.stock);
   stock.textContent=stockText;
   stock.toggleAttribute('data-large',stockText.includes(' '));
-  $('#production-rate').textContent=fmt(r.candy,'bonbons/s');$('#click-rate').textContent=`${fmt(r.click)} par clic`;
-  $('#ideas').textContent=fmt(state.ideas);$('#essences').textContent=fmt(state.essences);$('#recipe-label').textContent=D.RECIPES[state.recipe].name;
+  $('#production-rate').textContent=formatResource(r.candy,'bonbons/s');$('#click-rate').textContent=`${fmt(r.click)} par clic`;
+  const ideas=formatResource(state.ideas),essences=formatResource(state.essences);
+  $('#ideas').textContent=ideas;$('#essences').textContent=essences;$('#recipe-label').textContent=D.RECIPES[state.recipe].name;
+  if(mobileStock.textContent!==stockText)mobileStock.textContent=stockText;
+  if(mobileIdeas.textContent!==ideas)mobileIdeas.textContent=ideas;
+  if(mobileEssences.textContent!==essences)mobileEssences.textContent=essences;
   $('.candy-button').style.setProperty('--accent',D.RECIPES[state.recipe].color);
   $('.candy-button').disabled=isAway||readOnly||client.conflicted;
   $('.candy-button').setAttribute('aria-label',`Fabriquer ${fmt(r.click,'bonbons')}`);
   const next=D.MACHINES.find(m=>E.machineUnlocked(state,m.index)&&state.machines[m.index]===0);
   const transmission=E.prestigeProgress(state);
   const goal=state.challenge>=0 ? {title:`Défi : ${D.CHALLENGES[state.challenge].name}`,text:`${fmt(state.runProduced)} / ${fmt(E.challengeTarget(state),'bonbons')}`,ratio:state.runProduced/E.challengeTarget(state)}
-    :next ? {title:`Prochain achat : ${next.name}`,text:`${fmt(state.stock)} / ${fmt(E.machineCost(state,next.index),'bonbons')}`,ratio:state.stock/E.machineCost(state,next.index)}
+    :next ? {title:`Prochain achat : ${next.name}`,text:`${stockText} / ${fmt(E.machineCost(state,next.index),'bonbons')}`,ratio:state.stock/E.machineCost(state,next.index)}
     :{title:transmission.gain>0?`Transmission : ${fmt(transmission.gain)} savoir-faire disponibles`:'Préparer une Transmission',
       text:transmission.target===null?fmt(state.runProduced,'bonbons produits'):`${fmt(state.runProduced)} / ${fmt(transmission.target,'bonbons produits')} pour ${fmt(transmission.targetGain,'savoir-faire')}`,
       ratio:transmission.target===null?1:state.runProduced/transmission.target};

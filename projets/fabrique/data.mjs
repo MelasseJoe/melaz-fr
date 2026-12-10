@@ -54,12 +54,12 @@ export const RECIPES = [
 ].map(([id, name, description, ideas, essences, production, click, science, expedition, color], index) => ({id, name, description, ideas, essences, production, click, science, expedition, color, index}));
 
 export const RESEARCH = [
-  ['cuisson', 'Cuisson précise', 'Production ×1,18 par niveau.', 200, 8, 1.18, 60],
-  ['gestes', 'Gestes de confiseur', 'Bonbons au clic ×1,4 par niveau.', 100, 5, 1.4, 40],
-  ['laboratoire', 'Carnet de laboratoire', 'Idées ×1,2 par niveau.', 1000, 20, 1.2, 50],
+  ['cuisson', 'Cuisson précise', 'Production +18 % par niveau.', 200, 8, 1.18, 60],
+  ['gestes', 'Gestes de confiseur', 'Bonbons au clic +40 % par niveau.', 100, 5, 1.4, 40],
+  ['laboratoire', 'Carnet de laboratoire', 'Idées +20 % par niveau.', 1000, 20, 1.2, 50],
   ['logistique', 'Logistique', 'Durée des expéditions réduite de 3 % par niveau.', 4000, 40, 1, 25],
   ['achats', 'Achats groupés', 'Prix des machines −1 % par niveau.', 15000, 70, 1, 40],
-  ['aromes', 'Extraction d’arômes', 'Essences ×1,15 par niveau.', 50000, 120, 1.15, 40],
+  ['aromes', 'Extraction d’arômes', 'Essences +15 % par niveau.', 50000, 120, 1.15, 40],
 ].map(([id, name, description, cost, ideas, multiplier, max], index) => ({id, name, description, cost, ideas, multiplier, max, index}));
 
 export const BRANCHES = [
@@ -71,12 +71,12 @@ export const BRANCHES = [
   {name:'Maîtrise', description:'Des clics utiles, des collections et des défis.', color:'#a65d36'},
 ];
 const talentRows = [
-  ['Cadence', 'Production +12 % par rang.'], ['Séries parfaites', 'Bonus des paliers de machines +8 % par rang.'], ['Négociation', 'Machines 2 % moins chères par rang.'], ['Synergie', 'Production +0,1 % par machine possédée et par rang.'], ['Procédés croisés', 'Production +1 % par niveau de recherche et par rang.'], ['Grande industrie', 'Production ×1,3 par rang.'],
-  ['Itinéraires', 'Expéditions 6 % plus rapides par rang.'], ['Nez fin', 'Essences +25 % par rang.'], ['Équipes', 'Une équipe supplémentaire par rang (2 rangs).'], ['Carnet des routes', 'Essences rapportées par les voyages ×1,15.'], ['Rapports de voyage', 'Chaque expédition rapporte des idées à hauteur de 50 % des essences par rang.'], ['Route des parfums', 'Essences +5 % par recette découverte et par rang.'],
+  ['Cadence', 'Production +12 % par rang.'], ['Séries parfaites', 'Bonus des paliers de machines +8 % par rang.'], ['Négociation', 'Machines 2 % moins chères par rang.'], ['Synergie', 'Production +1 % pour 10 machines possédées, par rang.'], ['Procédés croisés', 'Production +1 % par niveau de recherche et par rang.'], ['Grande industrie', 'Production +30 % par rang.'],
+  ['Itinéraires', 'Expéditions 6 % plus rapides par rang.'], ['Nez fin', 'Essences +25 % par rang.'], ['Équipes', 'Une équipe supplémentaire par rang (2 rangs).'], ['Carnet des routes', 'Essences rapportées par les voyages +15 %.'], ['Rapports de voyage', 'Chaque expédition rapporte des idées à hauteur de 50 % des essences par rang.'], ['Route des parfums', 'Essences +5 % par recette découverte et par rang.'],
   ['Curiosité', 'Idées +20 % par rang.'], ['Méthode', 'Coût des recherches en idées −5 % par rang.'], ['Valorisation', 'La part dédiée à la recherche conserve 10 % de ses bonbons par rang.'], ['Recettes abouties', 'Bonus de production des recettes +10 % par rang.'], ['Dégustation', 'Bonus des maîtrises de recettes +25 % par rang.'], ['Carnet transmis', 'Recevoir 50 idées par rang au début de la nouvelle partie.'],
   ['Savoir partagé', 'Savoir-faire des ascensions +12 % par rang.'], ['Capital de départ', 'Commencer avec 100 bonbons au premier rang. Ce montant est multiplié par 10 à chaque rang suivant.'], ['Notes conservées', 'Conserver 10 % des niveaux de recherche par rang après une Transmission.'], ['Moules de famille', 'Commencer avec 3 moules et 1 doseuse par rang.'], ['Longue lignée', 'Production +2 % par Transmission (maximum 100), par rang.'], ['Intuition', 'Le savoir-faire croît un peu plus vite avec la production.'],
-  ['Coup de feu', 'Bonbons de la fournée de vitrine ×1,25.'], ['Éprouvettes', 'Idées des essais de laboratoire +10 % par rang.'], ['Accord de recette', 'Récompenses des lots +4 % par rang et par maîtrise de la recette active, jusqu’à 5 maîtrises.'], ['Finition manuelle', 'La fournée de vitrine ajoute l’équivalent de 10 clics par rang.'], ['Consignes', 'Conserver la répartition de recherche après une Transmission.'], ['À plein régime', 'Récompense du lot +30 % si les 3 lots sont prêts avant de le lancer.'],
-  ['Main experte', 'Bonbons au clic +50 % par rang.'], ['Coup de pouce', 'Chaque clic produit aussi 0,2 % de la production par seconde, par rang.'], ['Expérience', 'La pratique du clic améliore légèrement toute la production.'], ['Négociant', 'Récompenses des commandes +20 % par rang.'], ['Persévérance', 'Bonus de production des défis renforcés de 5 % par rang.'], ['Polyvalence', 'Production +3 % par recette découverte et par rang.'],
+  ['Coup de feu', 'Bonbons de la fournée de vitrine +25 %.'], ['Éprouvettes', 'Idées des essais de laboratoire +10 % par rang.'], ['Accord de recette', 'Récompenses des lots +4 % par rang et par maîtrise de la recette active, jusqu’à 5 maîtrises.'], ['Finition manuelle', 'La fournée de vitrine ajoute l’équivalent de 10 clics par rang.'], ['Consignes', 'Conserver la répartition de recherche après une Transmission.'], ['À plein régime', 'Récompense du lot +30 % si les 3 lots sont prêts avant de le lancer.'],
+  ['Main experte', 'Bonbons au clic +50 % par rang.'], ['Coup de pouce', 'Chaque clic rapporte aussi 2 bonbons pour 1 000 bonbons/s de production, par rang.'], ['Expérience', 'La pratique du clic améliore légèrement toute la production.'], ['Négociant', 'Récompenses des commandes +20 % par rang.'], ['Persévérance', 'Bonus de production des défis renforcés de 5 % par rang.'], ['Polyvalence', 'Production +3 % par recette découverte et par rang.'],
 ];
 export const TALENTS = talentRows.map(([name, description], index) => ({index, name, description, branch:Math.floor(index / 6), tier:index % 6, max:index === 8 ? 2 : [9,24,28,29].includes(index) ? 1 : 5}));
 
@@ -105,13 +105,13 @@ export const CHALLENGES = [
 ].map(([name, description, target], index) => ({name, description, target, index, max:5}));
 
 export const BRAND_UPGRADES = [
-  ['Signature', 'Production ×1,5 par niveau.'], ['Institut', 'Idées ×1,4 par niveau.'], ['Comptoirs', 'Essences ×1,4 par niveau.'],
+  ['Signature', 'Production +50 % par niveau.'], ['Institut', 'Idées +40 % par niveau.'], ['Comptoirs', 'Essences +40 % par niveau.'],
   ['Réputation', 'Savoir-faire +20 % par niveau.'], ['Franchise', 'Commencer les nouvelles parties avec 5 moules par niveau.'], ['Implantation', 'Double la portée de maison pour débloquer les machines avancées.'],
 ].map(([name, description], index) => ({name, description, index, max:20}));
 export const STAR_UPGRADES = [
   {name:'Abondance', description:'Production ×2 par niveau.', index:0, max:20},
-  {name:'Mémoire', description:'Savoir-faire ×1,5 par niveau.', index:1, max:20},
-  {name:'Harmonie', description:'Idées et essences ×1,6 par niveau.', index:2, max:20},
+  {name:'Mémoire', description:'Savoir-faire +50 % par niveau.', index:1, max:20},
+  {name:'Harmonie', description:'Idées et essences +60 % par niveau.', index:2, max:20},
 ];
 export const STAR_BRANCHES = [0,3,2];
 export const LEGACY_MARK_VALUE = 40;

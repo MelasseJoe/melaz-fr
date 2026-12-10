@@ -1,4 +1,4 @@
-import {BRANCHES,TALENTS,BRAND_UPGRADES,STAR_UPGRADES,STAR_BRANCHES} from './data.mjs?v=20261206-recettes-mobile';
+import {BRANCHES,TALENTS,BRAND_UPGRADES,STAR_UPGRADES,STAR_BRANCHES} from './data.mjs?v=20261210-ressources';
 
 export const MAP_WIDTH=760;
 export const MAP_HEIGHT=690;

@@ -170,6 +170,7 @@ main{
 .wallet dt{display:flex;align-items:center;gap:6px;font-size:.8125rem;color:var(--muted)}
 .wallet dd{margin:4px 0 0;font:500 1.05rem var(--font-data);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .resource-icon{display:block;width:24px;height:24px;flex:none;object-fit:contain}
+.mobile-resources{display:none}
 .science{color:var(--science)}
 .essence{color:var(--essence)}
 .goal{padding-top:16px;font-size:.875rem}
@@ -512,6 +513,35 @@ dialog strong{color:var(--ink)}
 @media (max-height:740px){.workbench{position:static}}
 @media (max-width:960px){.app{padding-inline:max(24px,env(safe-area-inset-left)) max(24px,env(safe-area-inset-right))}}
 @media (max-width:760px){
+  .mobile-resources{
+    position:fixed;
+    z-index:10;
+    inset:0 0 auto;
+    display:grid;
+    grid-template-columns:repeat(3,minmax(0,1fr));
+    gap:4px;
+    margin:0;
+    padding:calc(env(safe-area-inset-top) + 6px) max(8px,env(safe-area-inset-right)) 6px max(8px,env(safe-area-inset-left));
+    border-bottom:1px solid var(--line);
+    background:var(--paper);
+    opacity:0;
+    pointer-events:none;
+    transition:opacity 160ms ease-out;
+  }
+  .mobile-resources[aria-hidden=false]{opacity:1}
+  .mobile-resources>div{display:flex;align-items:center;justify-content:center;min-width:0;gap:4px;padding-inline:2px}
+  .mobile-resources>div+div{border-inline-start:1px solid var(--line)}
+  .mobile-resources dt{flex:none}
+  .mobile-resources dt>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .mobile-resources :is(svg,img){display:block;width:23px;height:23px;object-fit:contain}
+  .mobile-resources svg{--accent:#b8486d}
+  .mobile-resources dd{
+    min-width:0;
+    margin:0;
+    font:500 clamp(.6875rem,2.5vw,.875rem)/1.12 var(--font-data);
+    font-variant-numeric:tabular-nums;
+    overflow-wrap:anywhere;
+  }
   .app{padding-inline:max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right))}
   .topbar{min-height:56px;gap:4px 8px;font-size:.8125rem}
   .topbar [data-hub-account]{gap:6px;font-size:.8125rem}
@@ -565,6 +595,7 @@ dialog strong{color:var(--ink)}
   .achievement-grid{grid-template-columns:repeat(auto-fill,minmax(min(112px,100%),1fr))}
 }
 @media (prefers-reduced-motion:reduce){
+  .mobile-resources{transition:none}
   .candy-button{transition:none}
   .candy-button:active:not(:disabled){transform:none}
 }
