@@ -1,0 +1,13 @@
+:root {
+  color-scheme: light dark;
+  --vitrine-paper: light-dark(#e9eef2, #1d2534);
+  --vitrine-ink: light-dark(#20303d, #f2f3f5);
+  --vitrine-muted: light-dark(#495a66, #bcc9d6);
+  --vitrine-rule: light-dark(#b4c3ce, #657483);
+  --vitrine-edge: light-dark(#ffffffdb, #e1f1ff4d);
+  --vitrine-shadow: light-dark(#526d862e, #060b166b);
+  --vitrine-focus: light-dark(#426f94, #aecdec);
+  --vitrine-surface: light-dark(#e2ebf1, #31425a);
+  --vitrine-warm-light: radial-gradient(ellipse at 86% 37%, light-dark(#eddfd7, #403746), transparent 80%);
+  --vitrine-cool-light: radial-gradient(ellipse at 6% 3%, light-dark(#cfdee9, #36455c), transparent 62%);
+}
