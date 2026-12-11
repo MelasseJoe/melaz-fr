@@ -1,6 +1,7 @@
 import {dateField, wireDatePicker} from './date-picker.mjs?v=20261203-mobile-actions-1';
 import {ratingField, wireRating, ratingBookmarks, validRating} from './rating.mjs?v=20261203-mobile-actions-1';
 import {escapeHTML as e, coverURL, bookRows, dateLabel, parisToday, validDate, makeId, fallbackColors, editionLanguageGroup} from './core.mjs?v=20261203-manhwa-1';
+import {RECOMMENDATION_LIMIT, recommendationId, recommendBooks, recommendManhwa} from './recommendations.mjs?v=20261211-4';
 
 const root = document.getElementById('bibliotheque');
 const content = root.querySelector('.cl-content');
@@ -8,8 +9,11 @@ const gallery = document.createElement('div');
 gallery.hidden = true;
 content.before(gallery);
 const addButton = root.querySelector('.cl-add');
+const hiddenButton = root.querySelector('.cl-open-hidden');
+const navigation = root.querySelector('.cl-bottom-nav');
 const dialog = root.querySelector('.cl-remove-dialog');
-const editionDialog = root.querySelector('.cl-edition-dialog');
+const editionDialog = root.querySelector('#cl-edition-dialog');
+const hiddenDialog = root.querySelector('#cl-hidden-dialog');
 const toast = root.querySelector('.cl-toast');
 let books = [], today = parisToday(), view = 'gallery', selectedId = null, draft = null, manualDraft = false, busy = false, ready = false;
 let results = [], nextSearchPage = null, lastQuery = '', searchController = null, searchGeneration = 0, removed = null, columnCount = columns();
@@ -20,7 +24,23 @@ let detailDraft = null;
 let galleryAnchor = null;
 let galleryDirty = true;
 let coverAnimation = null;
+let recommendations = null;
+let hiddenRequest;
+const hidingRecommendations = new Set();
+const recommendationMovement = new WeakMap();
+const recommendationTiming = {duration:180, easing:'cubic-bezier(.23, 1, .32, 1)'};
+let hiddenDialogGeneration = 0;
+let hiddenDialogMotion = null;
+let hiddenDialogClosing = false;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+// Les brouillons et les résultats restent en mémoire, hors de l'historique du navigateur.
+const galleryPage = {view:'gallery', depth:0};
+const recommendationsPage = {view:'recommendations', depth:0};
+const pages = new Map();
+let activePage = galleryPage;
+let returnCover = null;
+let goingBack = false;
+history.scrollRestoration = 'manual';
 
 function inViewport(rect) {
   return rect.width > 0 && rect.height > 0 && rect.bottom > 0 && rect.top < window.innerHeight;
@@ -96,13 +116,31 @@ async function request(action, data, signal) {
     url.searchParams.set('offset', String(data.offset));
     url.searchParams.set('group', data.group);
   }
-  const mutation = data && !['search', 'editions'].includes(action);
+  if (action === 'recommendations' && data.id !== null) {
+    url.searchParams.set('id', String(data.id));
+    url.searchParams.set('page', String(data.page));
+  }
+  if (action === 'book-recommendation-seeds') {
+    for (const work of data.works) url.searchParams.append('works[]', work);
+  }
+  if (action === 'book-recommendations') {
+    for (const subject of data.subjects) url.searchParams.append('subjects[]', subject);
+    for (const author of data.authors) url.searchParams.append('authors[]', author);
+    if (data.french) url.searchParams.set('french', '1');
+  }
+  if (action === 'hidden-recommendation-details') {
+    url.searchParams.set('kind', data.kind);
+    for (const reference of data.references) url.searchParams.append('references[]', reference);
+  }
+  const mutation = data && !['search', 'editions', 'recommendations', 'book-recommendation-seeds', 'book-recommendations', 'hidden-recommendation-details'].includes(action);
   let response;
   try {
     response = await fetch(url, {method:mutation ? 'POST' : 'GET',credentials:'same-origin',cache:'no-store',signal:signal || AbortSignal.timeout(20000),headers:mutation ? {'Content-Type':'application/json','X-Hub-CSRF':window.HubSession.csrf} : {Accept:'application/json'},body:mutation ? JSON.stringify(data) : undefined});
   } catch (error) {
     if (signal?.aborted) throw error;
-    throw new Error('La connexion a été interrompue. Réessaie : aucune modification ne sera ajoutée en double.');
+    throw new Error(mutation
+      ? 'La connexion a été interrompue. Réessaie : aucune modification ne sera ajoutée en double.'
+      : 'La connexion a été interrompue. Réessaie dans un instant.');
   }
   if (response.status === 401) { location.replace(new URL('../../login.php?next=' + encodeURIComponent(location.pathname), location.href)); throw new Error('Connecte-toi pour continuer.'); }
   let reply;
@@ -145,6 +183,95 @@ function setView(next, focus = true) {
   // La fiche remplace la galerie dans le même document : ne pas garder son défilement.
   if (next === 'detail') window.scrollTo({top:0, left:0, behavior:'instant'});
 }
+
+function openPage(page, url) {
+  const key = makeId();
+  page.depth = activePage.depth + 1;
+  history.pushState({bibliothequePage:key}, '', url);
+  for (const [id, entry] of pages) {
+    if (entry.depth >= page.depth) pages.delete(id);
+  }
+  pages.set(key, page);
+  syncPage();
+}
+
+function syncPage() {
+  if (!ready || busy) return;
+  const entry = pages.get(history.state?.bibliothequePage)
+    ?? (location.hash === '#recommandations' ? recommendationsPage : galleryPage);
+  const page = entry?.view === 'detail' && !books.some(book => book.id === entry.id)
+    ? galleryPage : entry;
+  if (page === activePage) return;
+
+  if (view === 'search') Object.assign(activePage, {lastQuery, results, nextSearchPage, searchKind, scrollY:window.scrollY});
+  const fromRecommendations = view === 'recommendations';
+  if ((activePage === galleryPage && page.view === 'recommendations') || fromRecommendations) {
+    activePage.scrollY = window.scrollY;
+  }
+  if (view === 'add' && activePage.view === 'add') {
+    const form = content.querySelector('form');
+    Object.assign(draft, fieldValues(), {title:form.elements.title.value, author:form.elements.author.value});
+  }
+  if (dialog.open) dialog.close();
+  if (editionDialog.open) editionDialog.close();
+  if (hiddenDialog.open) {
+    hiddenDialogMotion?.cancel();
+    hiddenDialog.close();
+  }
+  const anchor = page === galleryPage && view === 'detail' ? galleryAnchor : null;
+  const snapshot = returnCover;
+  returnCover = null;
+  activePage = page;
+  if (page.view === 'detail') {
+    selectedId = page.id;
+    galleryAnchor = page.anchor;
+    pendingEdition = detailDraft = null;
+  } else if (page.view === 'search') {
+    ({lastQuery, results, nextSearchPage, searchKind} = page);
+  } else if (page.view === 'add') {
+    ({draft, manualDraft} = page);
+  }
+  setView(page.view, !anchor);
+  if (page.view === 'recommendations' || (page.view === 'search' && page.scrollY !== undefined)
+    || (page === galleryPage && fromRecommendations)) {
+    window.scrollTo({top:page.scrollY ?? 0, left:0, behavior:'instant'});
+  }
+  if (!anchor) return;
+
+  const book = gallery.querySelector(`[data-book="${CSS.escape(anchor.id)}"]`);
+  const position = book ? window.scrollY + book.getBoundingClientRect().top - anchor.top : anchor.scrollY;
+  window.scrollTo({top:position, left:0, behavior:'instant'});
+  if (book) {
+    book.focus({preventScroll:true});
+    moveCover(snapshot, book.querySelector('.cl-book'), 210);
+  } else {
+    headingFocus();
+  }
+}
+
+function goBack(steps = 1) {
+  if (goingBack) return;
+  goingBack = true;
+  history.go(-steps);
+}
+window.addEventListener('popstate', () => {
+  goingBack = false;
+  syncPage();
+});
+navigation.addEventListener('click', event => {
+  const link = event.target.closest('[data-view]');
+  if (!link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  if (!ready || busy || goingBack || link.dataset.view === view) return;
+  if (link.dataset.view === 'recommendations') {
+    openPage({view:'recommendations'}, link.hash);
+  } else if (activePage.depth) {
+    goBack(activePage.depth);
+  } else {
+    history.pushState(null, '', link.hash);
+    syncPage();
+  }
+});
 let toastTimer;
 function hideToast() {
   clearTimeout(toastTimer);
@@ -163,6 +290,7 @@ function updateBook(book) {
   if (index >= 0) books[index] = book;
   else books.push(book);
   galleryDirty = true;
+  resetRecommendations();
 }
 function galleryRows() {
   const collection = gallery.querySelector('.cl-collection');
@@ -229,11 +357,9 @@ gallery.addEventListener('click', event => {
   const cover = button.querySelector('.cl-book');
   const snapshot = captureCover(cover, event);
   const preview = coverPreview(cover);
-  galleryAnchor = {id:button.dataset.book, top:button.getBoundingClientRect().top, scrollY:window.scrollY};
-  selectedId = button.dataset.book;
-  pendingEdition = null;
-  detailDraft = null;
-  setView('detail');
+  const id = button.dataset.book;
+  const anchor = {id, top:button.getBoundingClientRect().top, scrollY:window.scrollY};
+  openPage({view:'detail', id, anchor});
 
   const destination = content.querySelector('.cl-display .cl-book');
   if (preview && destination && !destination.classList.contains('has-image')) {
@@ -303,6 +429,7 @@ function renderDetail() {
       saving = false;
       busy = false;
       form.setAttribute('aria-busy', 'false');
+      syncPage();
     }
   }
   form.addEventListener('change', event => {
@@ -320,7 +447,38 @@ function addReloadAction(form) {
   if (form.querySelector('[data-reload]')) return;
   const button = document.createElement('button'); button.type = 'button'; button.className = 'cl-quiet'; button.dataset.reload = ''; button.textContent = 'Recharger la bibliothèque'; button.onclick = () => load(); form.append(button);
 }
-function startAdd() { if (!ready || busy) return; lastQuery = ''; results = []; nextSearchPage = null; draft = null; searchKind = 'book'; setView('search'); content.querySelector('[name="query"]')?.focus({preventScroll:true}); }
+function startAdd(event) {
+  if (!ready || busy) return;
+  const trigger = event.currentTarget.getBoundingClientRect();
+  openPage({view:'search', lastQuery:'', results:[], nextSearchPage:null, searchKind:'book', trigger});
+  const search = content.querySelector('.cl-search-page');
+  search?.querySelector('[name="query"]').focus({preventScroll:true});
+  if (event.detail && !reducedMotion.matches && search?.animate) animateAddSearch(search, trigger);
+}
+
+function animateAddSearch(search, trigger, reverse = false) {
+  const openDuration = 180, closeDuration = 110;
+  const opening = search.getAnimations().find(animation => animation.id === 'cl-add-search' && animation.playState !== 'finished');
+  if (reverse && opening) {
+    opening.effect.updateTiming({fill:'both'});
+    opening.reverse();
+    opening.updatePlaybackRate(-openDuration / closeDuration);
+    return opening;
+  }
+  const bounds = search.getBoundingClientRect();
+  const triggerX = trigger.left + trigger.width / 2 - bounds.left;
+  const originX = Math.max(0, Math.min(bounds.width, triggerX));
+  const offset = trigger.bottom <= bounds.top ? -10 : 10;
+  const origin = `${originX}px ${offset < 0 ? 'top' : 'bottom'}`;
+  return search.animate([
+    {opacity:.55, transform:`translateY(${offset}px) scale(.98)`, transformOrigin:origin},
+    {opacity:1, transform:'none', transformOrigin:origin},
+  ], {
+    id:'cl-add-search', duration:reverse ? closeDuration : openDuration, easing:'cubic-bezier(.23, 1, .32, 1)',
+    direction:reverse ? 'reverse' : 'normal', fill:reverse ? 'forwards' : 'none',
+  });
+}
+
 const addIcons={search:'M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',arrow:'M4 12h16m-6-6 6 6-6 6',back:'M20 12H4m6-6-6 6 6 6',book:'M4 4h6a3 3 0 0 1 2 1 3 3 0 0 1 2-1h6v15h-6a3 3 0 0 0-2 1 3 3 0 0 0-2-1H4Zm8 1v15',phone:'M7 2h10a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1V3a1 1 0 0 1 1-1Zm3 17h4',pencil:'m15 5 4 4M4 20l5-1L20 8a2.8 2.8 0 0 0-4-4L5 15Z',check:'m5 12 4 4L19 6',plus:'M12 5v14M5 12h14'};
 const addIcon=(name,cls='')=>`<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${addIcons[name]}" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
 const searchFields = {
@@ -437,9 +595,7 @@ function showResults(searched = false) {
   wireImages(target);
 }
 function chooseBook(book, manual = false) {
-  manualDraft = manual;
-  draft = {...book,id:makeId(),date:today,rating:null};
-  setView('add');
+  openPage({view:'add', manualDraft:manual, draft:{...book,id:makeId(),date:today,rating:null}});
   if (draft.workKey) pickDraftEdition();
 }
 function pickDraftEdition() {
@@ -467,9 +623,17 @@ function renderAdd() {
     Object.assign(draft, fieldValues(), {title:form.elements.title.value.trim(),author:form.elements.author.value.trim()});
     if (!draft.title || !draft.author) { formStatus('Renseigne un titre et un auteur.', true); return; }
     lockForm(form,true); formStatus('');
-    try { const reply = await request('create', draft); updateBook(reply.book); busy = false; setView('gallery'); showToast(manhwa ? 'Manhwa ajouté à ta bibliothèque.' : 'Livre ajouté à ta bibliothèque.', {autoHide:1500}); }
+    try {
+      const key = history.state?.bibliothequePage;
+      const reply = await request('create', draft);
+      updateBook(reply.book);
+      const depth = activePage.depth;
+      pages.set(key, {view:'detail', id:reply.book.id, depth});
+      if (history.state?.bibliothequePage === key) goBack(depth);
+      showToast(manhwa ? 'Manhwa ajouté à ta bibliothèque.' : 'Livre ajouté à ta bibliothèque.', {autoHide:1500});
+    }
     catch (error) { formStatus(error.message, true); }
-    finally { busy = false; addButton.disabled = !ready; if (form.isConnected) lockForm(form, false); }
+    finally { busy = false; addButton.disabled = !ready; if (form.isConnected) lockForm(form, false); if (!goingBack) syncPage(); }
   };
   wireImages();
 }
@@ -569,30 +733,415 @@ editionDialog.querySelector('.cl-edition-more').onclick = () => {
   if (editionSession) loadEditions(editionSession);
 };
 
+function resetRecommendations() {
+  recommendations?.controller.abort();
+  recommendations = null;
+}
+
+function hiddenRecommendations() {
+  hiddenRequest ??= request('hidden-recommendations').then(reply => new Map(reply.hidden.map(id => [id, reply.items?.[id]]))).catch(error => {
+    hiddenRequest = undefined;
+    throw error;
+  });
+  return hiddenRequest;
+}
+
+function recommendationCard(book, kind) {
+  const id = recommendationId(book);
+  const isBook = kind === 'book';
+  const url = isBook ? `https://openlibrary.org${book.workKey}` : `https://anilist.co/manga/${book.anilistId}`;
+  const reference = isBook ? book.workKey : book.anilistId;
+  return `<li class="cl-result cl-recommendation" data-recommendation-id="${e(id)}">
+    <a class="cl-recommendation-link" href="${e(url)}" target="_blank" rel="noopener noreferrer">
+      <span class="cl-result-cover">${bookCover(book)}</span>
+      <span>
+        <span class="cl-result-title">${e(book.title)}</span>
+        <span class="cl-result-author">${e(book.author)}</span>
+        ${isBook && book.french ? '<span class="cl-recommendation-language">Édition française</span>' : ''}
+        ${book.reason ? `<span class="cl-recommendation-reason">Parce que tu as lu <cite>${e(book.reason)}</cite></span>` : ''}
+      </span>
+    </a>
+    <button class="cl-recommendation-hide" type="button" data-hide="${e(reference)}"
+      aria-label="Masquer ${e(book.title)}" ${hidingRecommendations.has(id) ? 'disabled' : ''}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9 5.4A10.7 10.7 0 0 1 12 5c5.5 0 9.5 7 9.5 7a18 18 0 0 1-2.6 3.2M6.1 6.1A20 20 0 0 0 2.5 12s4 7 9.5 7a9.5 9.5 0 0 0 4.1-1" /></svg>
+      <span>Masquer</span>
+    </button>
+  </li>`;
+}
+
+function syncRecommendationCards(kind, animate = false, exiting = null) {
+  const panel = content.querySelector(`[data-recommendation-kind="${kind}"]`);
+  const list = panel?.querySelector('.cl-recommendation-list');
+  if (!list) return;
+  const rows = new Map([...list.children].filter(row => row !== exiting).map(row => [row.dataset.recommendationId, row]));
+  const before = new Map();
+  if (animate && !reducedMotion.matches) {
+    for (const row of rows.values()) {
+      if (!row.inert) before.set(row, row.getBoundingClientRect());
+    }
+    const followingSection = panel.parentElement.nextElementSibling;
+    if (followingSection) before.set(followingSection, followingSection.getBoundingClientRect());
+  }
+  exiting?.remove();
+  const candidates = recommendations[kind].reply.results;
+  const visible = candidates.filter(book => {
+    const id = recommendationId(book);
+    return !recommendations.hidden.has(id) || rows.get(id)?.inert;
+  }).slice(0, RECOMMENDATION_LIMIT);
+  const wanted = new Set(visible.map(recommendationId));
+  for (const [id, row] of rows) {
+    if (!wanted.has(id)) row.remove();
+  }
+  let position = list.firstElementChild;
+  for (const book of visible) {
+    let row = rows.get(recommendationId(book));
+    if (!row) {
+      const template = document.createElement('template');
+      template.innerHTML = recommendationCard(book, kind);
+      row = template.content.firstElementChild;
+      wireImages(row);
+    }
+    if (row !== position) list.insertBefore(row, position);
+    position = row.nextElementSibling;
+  }
+  list.hidden = !visible.length;
+  panel.querySelector('.cl-recommendation-empty').hidden = !!visible.length;
+
+  for (const [row, start] of before) {
+    if (!row.isConnected) continue;
+    recommendationMovement.get(row)?.cancel();
+    const end = row.getBoundingClientRect();
+    const x = start.left - end.left, y = start.top - end.top;
+    if (Math.abs(x) > .5 || Math.abs(y) > .5) {
+      recommendationMovement.set(row, row.animate([
+        {translate:`${x}px ${y}px`}, {translate:'0px 0px'},
+      ], recommendationTiming));
+    }
+  }
+}
+
+function renderRecommendationSection(kind) {
+  const panel = content.querySelector(`[data-recommendation-kind="${kind}"]`);
+  if (!panel) return;
+  const {reply, error} = recommendations[kind];
+  const isBook = kind === 'book';
+  panel.setAttribute('aria-busy', String(!reply && !error));
+  if (error) {
+    panel.innerHTML = `<div class="cl-recommendation-message"><p role="status">${e(error.message)}</p><button class="cl-quiet" data-retry-recommendations type="button">Réessayer</button></div>`;
+    return;
+  }
+  if (!reply) {
+    panel.innerHTML = `<p class="cl-recommendation-message" role="status">${isBook
+      ? 'Recherche de livres sur Open Library…' : 'Comparaison des recommandations AniList…'}</p>`;
+    return;
+  }
+  let message = 'Aucune nouvelle recommandation pour le moment.';
+  if (reply.mode === 'no-sources') message = 'Ajoute et note au moins 3/5 un livre du catalogue Open Library pour obtenir des suggestions.';
+  if (!isBook && reply.mode === 'ranked' && !reply.results.length) message = 'AniList ne propose aucun nouveau manhwa à partir de tes lectures notées.';
+  if (reply.results.length) message = 'Toutes les suggestions disponibles sont masquées. Ouvre « Masquées » pour en démasquer.';
+  panel.innerHTML = `<ul class="cl-search-results cl-recommendation-list"></ul>
+    <p class="cl-recommendation-message cl-recommendation-empty" role="status">${message}</p>`;
+  syncRecommendationCards(kind);
+}
+
+async function loadRecommendationSection(kind) {
+  const state = recommendations;
+  state[kind] = {};
+  renderRecommendationSection(kind);
+  const lookup = (action, data) => {
+    state.controller.signal.throwIfAborted();
+    return request(action, data, AbortSignal.any([state.controller.signal, AbortSignal.timeout(20000)]));
+  };
+  try {
+    state.hidden = await hiddenRecommendations();
+    const calculate = kind === 'book' ? recommendBooks : recommendManhwa;
+    state[kind].reply = await calculate(books, lookup, state.hidden);
+  } catch (error) {
+    state[kind].error = error;
+  }
+  if (view === 'recommendations' && recommendations === state) renderRecommendationSection(kind);
+}
+
+function renderRecommendations() {
+  content.innerHTML = `<header class="cl-intro"><h1 id="cl-recommendations-title">Recommandations</h1></header>
+    <div class="cl-recommendation-sections">
+      <section aria-labelledby="cl-books-title">
+        <h2 id="cl-books-title" tabindex="-1">Livres</h2>
+        <div data-recommendation-kind="book"></div>
+      </section>
+      <section aria-labelledby="cl-manhwa-title">
+        <h2 id="cl-manhwa-title" tabindex="-1">Manhwa</h2>
+        <div data-recommendation-kind="manhwa"></div>
+      </section>
+    </div>`;
+  if (recommendations) {
+    renderRecommendationSection('book');
+    renderRecommendationSection('manhwa');
+    return;
+  }
+  recommendations = {controller:new AbortController()};
+  loadRecommendationSection('book');
+  loadRecommendationSection('manhwa');
+}
+
+content.addEventListener('click', async event => {
+  const panel = event.target.closest('[data-recommendation-kind]');
+  const button = event.target.closest('button');
+  if (!panel || !button) return;
+  const kind = panel.dataset.recommendationKind;
+  if (button.hasAttribute('data-retry-recommendations')) {
+    loadRecommendationSection(kind);
+    return;
+  }
+  if (!button.hasAttribute('data-hide')) return;
+
+  const reference = kind === 'book' ? button.dataset.hide : Number(button.dataset.hide);
+  const row = button.closest('[data-recommendation-id]');
+  const id = row.dataset.recommendationId;
+  const book = recommendations[kind].reply.results.find(book => recommendationId(book) === id);
+  const index = [...panel.querySelectorAll('[data-hide]')].indexOf(button);
+  const hadFocus = document.activeElement === button;
+  hidingRecommendations.add(id);
+  button.disabled = true;
+  try {
+    const {hidden} = await request('hide-recommendation', {kind, reference, title:book.title, author:book.author});
+    row.inert = true;
+    (await hiddenRecommendations()).set(hidden, {title:book.title, author:book.author});
+    if (hiddenDialog.open) renderHiddenDialog();
+    if (row.isConnected && !reducedMotion.matches) {
+      await row.animate([
+        {opacity:1, transform:'translateX(0)'},
+        {opacity:0, transform:'translateX(28px)'},
+      ], {...recommendationTiming, fill:'forwards'}).finished.catch(() => {});
+    }
+    if (view === 'recommendations') {
+      const restoreFocus = hadFocus && row.isConnected && (document.activeElement === document.body || document.activeElement === button);
+      syncRecommendationCards(kind, true, row);
+      if (restoreFocus) {
+        const buttons = panel.querySelectorAll('[data-hide]:not(:disabled)');
+        (buttons[Math.min(index, buttons.length - 1)] ?? panel.previousElementSibling).focus({preventScroll:true});
+      }
+    }
+  } catch (error) {
+    if (view === 'recommendations') showToast(error.message);
+  } finally {
+    hidingRecommendations.delete(id);
+    const current = content.querySelector(`[data-recommendation-id="${CSS.escape(id)}"] [data-hide]`);
+    if (current) current.disabled = false;
+  }
+});
+
+function hiddenReference(id) {
+  const [kind, suffix] = id.split('_');
+  if (kind === 'book' && /^OL\d+W$/.test(suffix)) {
+    const reference = '/works/' + suffix;
+    return {kind, reference, url:`https://openlibrary.org${reference}`, fallback:`Livre Open Library · ${suffix}`};
+  }
+  if (kind === 'manhwa' && /^[1-9]\d*$/.test(suffix)) {
+    return {kind, reference:Number(suffix), url:`https://anilist.co/manga/${suffix}`, fallback:`Manhwa AniList · ${suffix}`};
+  }
+  return null;
+}
+
+function updateHiddenDialogStatus() {
+  const sections = hiddenDialog.querySelectorAll('[data-hidden-kind]');
+  for (const section of sections) section.hidden = !section.querySelector('li');
+  hiddenDialog.querySelector('.cl-hidden-status').textContent = [...sections].every(section => section.hidden)
+    ? 'Aucune suggestion masquée.' : '';
+}
+
+async function loadHiddenDetails(kind, items, hidden, generation) {
+  for (let offset = 0; offset < items.length; offset += 24) {
+    if (!hiddenDialog.open || generation !== hiddenDialogGeneration) return;
+    const references = items.slice(offset, offset + 24).map(item => item.reference);
+    try {
+      const {books} = await request('hidden-recommendation-details', {kind, references});
+      if (!hiddenDialog.open || generation !== hiddenDialogGeneration) return;
+      for (const book of books) {
+        const id = recommendationId(book);
+        const row = hiddenDialog.querySelector(`[data-hidden-id="${CSS.escape(id)}"]`);
+        if (!row || !hidden.has(id)) continue;
+        hidden.set(id, {title:book.title, author:book.author});
+        row.querySelector('a').textContent = book.title;
+        row.querySelector('.cl-hidden-author').textContent = book.author ?? '';
+        row.querySelector('button').setAttribute('aria-label', `Démasquer ${book.title}`);
+      }
+    } catch {
+      // Une référence au catalogue permet encore de retrouver ou de démasquer l’élément.
+      return;
+    }
+  }
+}
+
+async function renderHiddenDialog() {
+  const generation = ++hiddenDialogGeneration;
+  const status = hiddenDialog.querySelector('.cl-hidden-status');
+  const retry = hiddenDialog.querySelector('.cl-hidden-retry');
+  retry.hidden = true;
+  status.textContent = 'Chargement des suggestions masquées…';
+  for (const section of hiddenDialog.querySelectorAll('[data-hidden-kind]')) {
+    section.hidden = true;
+    section.querySelector('ul').replaceChildren();
+  }
+  try {
+    const hidden = await hiddenRecommendations();
+    if (!hiddenDialog.open || generation !== hiddenDialogGeneration) return;
+    const missing = {book:[], manhwa:[]};
+    for (const [id, metadata] of hidden) {
+      const item = hiddenReference(id);
+      if (!item) continue;
+      const {kind, url, fallback} = item;
+      const known = metadata?.title ? metadata : recommendations?.[kind]?.reply?.results.find(book => recommendationId(book) === id);
+      const title = known?.title ?? fallback;
+      hiddenDialog.querySelector(`[data-hidden-kind="${kind}"] ul`).insertAdjacentHTML('beforeend', `<li data-hidden-id="${e(id)}">
+        <div><a href="${e(url)}" target="_blank" rel="noopener noreferrer">${e(title)}</a>
+        <span class="cl-hidden-author">${e(known?.author)}</span></div>
+        <button type="button" class="cl-quiet" aria-label="Démasquer ${e(title)}">Démasquer</button>
+      </li>`);
+      if (!known) missing[kind].push(item);
+    }
+    updateHiddenDialogStatus();
+    loadHiddenDetails('book', missing.book, hidden, generation);
+    loadHiddenDetails('manhwa', missing.manhwa, hidden, generation);
+  } catch (error) {
+    if (!hiddenDialog.open || generation !== hiddenDialogGeneration) return;
+    status.textContent = error.message;
+    retry.hidden = false;
+  }
+}
+
+function hiddenDialogFrames(opening = false) {
+  const button = hiddenButton.getBoundingClientRect();
+  const dialog = hiddenDialog.getBoundingClientRect();
+  const widthRatio = button.width / dialog.width;
+  const heightRatio = button.height / dialog.height;
+  const steps = 24;
+  return Array.from({length:steps + 1}, (_, step) => {
+    const progress = step / steps;
+    // La fenêtre se resserre sur les côtés avant de finir de se replier en hauteur.
+    const horizontal = 1 - (1 - progress) ** 1.35;
+    const vertical = progress ** 1.45;
+    const width = 1 - (1 - widthRatio) * horizontal;
+    const height = 1 - (1 - heightRatio) * vertical;
+    const x = (button.left - dialog.left) * horizontal;
+    const y = (button.top - dialog.top) * vertical;
+    const opacity = 1 - (opening ? .45 : 1) * progress ** 2.7;
+    return {transform:`translate(${x}px, ${y}px) scale(${width}, ${height})`, opacity};
+  });
+}
+
+const hiddenDialogTiming = {duration:340, easing:'cubic-bezier(.77, 0, .175, 1)'};
+
+function resetHiddenDialogMotion() {
+  hiddenDialogMotion?.cancel();
+  hiddenDialogMotion = null;
+  hiddenDialogClosing = false;
+  hiddenDialog.removeAttribute('data-awaiting-motion');
+  hiddenDialog.removeAttribute('data-expanded');
+}
+
+function openHiddenDialog() {
+  if (hiddenDialog.open) return;
+  resetHiddenDialogMotion();
+  const animate = !reducedMotion.matches;
+  hiddenDialog.toggleAttribute('data-awaiting-motion', animate);
+  hiddenDialog.toggleAttribute('data-expanded', !animate);
+  hiddenDialog.showModal();
+  renderHiddenDialog();
+  if (!animate) return;
+  requestAnimationFrame(() => {
+    if (!hiddenDialog.open || !hiddenDialog.hasAttribute('data-awaiting-motion')) return;
+    hiddenDialogMotion = hiddenDialog.animate(hiddenDialogFrames(true).reverse(), hiddenDialogTiming);
+    hiddenDialog.removeAttribute('data-awaiting-motion');
+    hiddenDialog.setAttribute('data-expanded', '');
+  });
+}
+
+async function closeHiddenDialog() {
+  if (!hiddenDialog.open || hiddenDialogClosing) return;
+  hiddenDialogClosing = true;
+  if (!reducedMotion.matches && !hiddenDialog.hasAttribute('data-awaiting-motion')) {
+    hiddenDialog.removeAttribute('data-expanded');
+    let motion = hiddenDialogMotion;
+    if (motion && motion.playState !== 'finished') {
+      motion.effect.updateTiming({fill:'both'});
+      motion.reverse();
+    } else {
+      motion = hiddenDialog.animate(hiddenDialogFrames(), {...hiddenDialogTiming, fill:'forwards'});
+    }
+    hiddenDialogMotion = motion;
+    await motion.finished.catch(() => {});
+    if (hiddenDialogMotion !== motion || !hiddenDialog.open) return;
+  }
+  hiddenDialog.close();
+  hiddenButton.focus({preventScroll:true});
+}
+
+hiddenButton.onclick = openHiddenDialog;
+hiddenDialog.querySelector('.cl-edition-close').onclick = closeHiddenDialog;
+hiddenDialog.addEventListener('cancel', event => {
+  event.preventDefault();
+  closeHiddenDialog();
+});
+hiddenDialog.addEventListener('close', () => {
+  if (!hiddenDialog.open) resetHiddenDialogMotion();
+});
+hiddenDialog.querySelector('.cl-hidden-retry').onclick = renderHiddenDialog;
+hiddenDialog.addEventListener('click', async event => {
+  const button = event.target.closest('[data-hidden-id] button');
+  if (!button) return;
+  const row = button.closest('[data-hidden-id]');
+  const id = row.dataset.hiddenId;
+  const {kind, reference} = hiddenReference(id);
+  const hadFocus = document.activeElement === button;
+  button.disabled = true;
+  try {
+    const {restored} = await request('restore-recommendation', {kind, reference});
+    (await hiddenRecommendations()).delete(restored);
+    if (hiddenDialog.open) {
+      const current = hiddenDialog.querySelector(`[data-hidden-id="${CSS.escape(id)}"]`);
+      const next = current?.nextElementSibling ?? current?.previousElementSibling;
+      current?.remove();
+      updateHiddenDialogStatus();
+      if (hadFocus && (document.activeElement === document.body || document.activeElement === button)) {
+        (next?.querySelector('button:not(:disabled)') ?? hiddenDialog.querySelector('.cl-edition-close')).focus();
+      }
+    }
+    if (view === 'recommendations') syncRecommendationCards(kind, true);
+  } catch (error) {
+    button.disabled = false;
+    hiddenDialog.querySelector('.cl-hidden-status').textContent = error.message;
+  }
+});
+
+
 function render() {
-  addButton.hidden = ['search','add'].includes(view);
+  const topLevel = view === 'gallery' || view === 'recommendations';
+  navigation.hidden = !topLevel;
+  if (topLevel) navigation.querySelectorAll('[data-view]').forEach(link => {
+    if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  });
+  addButton.hidden = ['search','add','recommendations'].includes(view);
+  hiddenButton.hidden = view !== 'recommendations';
   if (view === 'gallery') { renderGallery(); return; }
   gallery.hidden = true;
   content.hidden = false;
+  if (view === 'recommendations') { renderRecommendations(); return; }
   if (view === 'detail') renderDetail(); else if (view === 'search') renderSearch(); else renderAdd();
-  content.querySelector('.cl-back')?.addEventListener('click', event => {
-    if (busy) return;
-    if (view === 'add') { setView('search'); return; }
-    const anchor = view === 'detail' ? galleryAnchor : null;
-    const snapshot = anchor ? captureCover(content.querySelector('.cl-display .cl-book'), event) : null;
-    galleryAnchor = null;
-    setView('gallery', !anchor);
-    if (!anchor) return;
-
-    const book = gallery.querySelector(`[data-book="${CSS.escape(anchor.id)}"]`);
-    const position = book ? window.scrollY + book.getBoundingClientRect().top - anchor.top : anchor.scrollY;
-    window.scrollTo({top:position, left:0, behavior:'instant'});
-    if (book) {
-      book.focus({preventScroll:true});
-      moveCover(snapshot, book.querySelector('.cl-book'), 210);
-    } else {
-      headingFocus();
+  content.querySelector('.cl-back')?.addEventListener('click', async event => {
+    if (busy || goingBack) return;
+    if (view === 'search' && event.detail && !reducedMotion.matches) {
+      const page = activePage;
+      const search = content.querySelector('.cl-search-page');
+      if (page.trigger && search?.animate) {
+        event.currentTarget.disabled = true;
+        await animateAddSearch(search, page.trigger, true).finished.catch(() => {});
+        if (activePage !== page) return;
+      }
     }
+    if (view === 'detail' && galleryAnchor) returnCover = captureCover(content.querySelector('.cl-display .cl-book'), event);
+    goBack(view === 'add' ? 1 : activePage.depth);
   });
 }
 addButton.onclick = startAdd;
@@ -602,16 +1151,20 @@ dialog.querySelector('.cl-confirm').onclick = async () => {
   const book = books.find(b => b.id === selectedId); if (busy || !book) return;
   busy = true; dialog.querySelectorAll('button').forEach(button => button.disabled = true);
   try {
-    const reply = await request('delete',{id:book.id,revision:book.revision}); removed = reply.book; books = books.filter(b => b.id !== book.id); galleryDirty = true; dialog.close(); busy = false; setView('gallery'); showToast('Livre retiré de ta bibliothèque.', {undo:true});
+    const key = history.state?.bibliothequePage;
+    const reply = await request('delete',{id:book.id,revision:book.revision}); removed = reply.book; books = books.filter(b => b.id !== book.id); galleryDirty = true; dialog.close();
+    resetRecommendations();
+    if (history.state?.bibliothequePage === key) goBack(activePage.depth);
+    showToast('Livre retiré de ta bibliothèque.', {undo:true});
   } catch (error) { dialog.querySelector('.cl-dialog-error').textContent = error.message; }
-  finally { busy = false; dialog.querySelectorAll('button').forEach(button => button.disabled = false); }
+  finally { busy = false; dialog.querySelectorAll('button').forEach(button => button.disabled = false); if (!goingBack) syncPage(); }
 };
 toast.querySelector('.cl-undo').onclick = async () => {
   if (!removed || busy) return;
   const button = toast.querySelector('.cl-undo'); busy = true; button.disabled = true; addButton.disabled = true;
-  try { const reply = await request('restore',{id:removed.id,revision:removed.revision}); updateBook(reply.book); removed = null; if (view === 'gallery') render(); showToast('Livre remis dans ta bibliothèque.'); }
+  try { const reply = await request('restore',{id:removed.id,revision:removed.revision}); updateBook(reply.book); removed = null; if (view === 'gallery') render(); if (view === 'recommendations') renderRecommendations(); showToast('Livre remis dans ta bibliothèque.'); }
   catch (error) { toast.querySelector('span').textContent = error.message; }
-  finally { busy = false; button.disabled = false; addButton.disabled = !ready; }
+  finally { busy = false; button.disabled = false; addButton.disabled = !ready; syncPage(); }
 };
 new ResizeObserver(() => {
   const count = columns();
@@ -623,7 +1176,15 @@ new ResizeObserver(() => {
 async function load() {
   if (busy) return;
   ready = false; addButton.disabled = true; content.setAttribute('aria-busy','true'); cancelSearch();
-  try { await window.HubSession.ready; const reply = await request('list'); books = reply.books; galleryDirty = true; today = reply.today; ready = true; view = 'gallery'; render(); }
+  try {
+    await window.HubSession.ready;
+    const reply = await request('list');
+    books = reply.books; galleryDirty = true; today = reply.today; ready = true;
+    if (activePage === galleryPage && location.hash === '#recommandations') syncPage();
+    else if (activePage === galleryPage) render();
+    else if (pages.get(history.state?.bibliothequePage) === activePage) goBack(activePage.depth);
+    else syncPage();
+  }
   catch (error) { gallery.hidden = true; content.hidden = false; content.innerHTML = `<div class="cl-intro"><h1>Ma bibliothèque</h1></div><div class="cl-notice" role="alert"><p>${e(error.message)}</p><button class="cl-primary" type="button">Réessayer</button></div>`; content.querySelector('.cl-notice button').onclick = () => load(); }
   finally { content.setAttribute('aria-busy','false'); addButton.disabled = !ready; }
 }

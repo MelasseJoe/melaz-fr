@@ -18,27 +18,44 @@
   <link rel="stylesheet" href="../../assets/fonts.css">
   <link rel="stylesheet" href="../../assets/auth/session.css?v=20261113-alignment-1">
   <script defer src="../../assets/auth/session.js?v=20261102-remember-1"></script>
-  <link rel="stylesheet" href="styles.css?v=20261203-manhwa-actions-1">
-  <script type="module" src="app.mjs?v=20261203-manhwa-actions-1"></script>
+  <link rel="stylesheet" href="styles.css?v=20261212-ajout-4">
+  <script type="module" src="app.mjs?v=20261212-ajout-4"></script>
 </head>
 <body class="library-page">
   <div id="bibliotheque">
     <div class="cl-stage">
       <main class="cl-app">
         <header class="cl-header">
-          <a class="cl-hub" href="../../"><span aria-hidden="true">←</span> Retour au hub</a>
-          <div class="cl-header-tools"><nav data-hub-account aria-label="Mon compte"></nav><button type="button" class="cl-add" disabled><span aria-hidden="true">+</span> Ajouter un livre</button></div>
+          <a class="cl-hub" href="../../"><span aria-hidden="true">←</span> Hub</a>
+          <div class="cl-header-tools">
+            <nav data-hub-account aria-label="Mon compte"></nav>
+            <button type="button" class="cl-header-action cl-add" disabled><span aria-hidden="true">+</span> Ajouter un livre</button>
+            <button type="button" class="cl-header-action cl-open-hidden" aria-label="Masquées – ouvrir les suggestions masquées" aria-haspopup="dialog" aria-controls="cl-hidden-dialog" hidden>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9 5.4A10.7 10.7 0 0 1 12 5c5.5 0 9.5 7 9.5 7a18 18 0 0 1-2.6 3.2M6.1 6.1A20 20 0 0 0 2.5 12s4 7 9.5 7a9.5 9.5 0 0 0 4.1-1" /></svg>
+              Masquées
+            </button>
+          </div>
         </header>
         <div class="cl-content" aria-busy="true"><div class="cl-intro"><h1>Ma bibliothèque</h1></div><p class="cl-loading" role="status">Ouverture de ta bibliothèque…</p></div>
       </main>
     </div>
+    <nav class="cl-bottom-nav" aria-label="Bibliothèque" hidden>
+      <a href="#bibliotheque" data-view="gallery" aria-current="page">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 4.5h4v15h-4zM8.5 4.5h4v15h-4zM13 6l3.8-1 3.7 13.5-3.8 1zM3 19.5h18"/></svg>
+        Bibliothèque
+      </a>
+      <a href="#recommandations" data-view="recommendations">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 3c0 4.4-2.6 7-7 7 4.4 0 7 2.6 7 7 0-4.4 2.6-7 7-7-4.4 0-7-2.6-7-7ZM18.5 14c0 2.6-1.4 4-4 4 2.6 0 4 1.4 4 4 0-2.6 1.4-4 4-4-2.6 0-4-1.4-4-4Z"/></svg>
+        Recommandations
+      </a>
+    </nav>
     <div class="cl-toast" role="status" hidden><span></span><button type="button" class="cl-undo" hidden>Annuler</button><button class="cl-dismiss" type="button" aria-label="Fermer la notification">×</button></div>
     <dialog class="cl-remove-dialog" aria-labelledby="remove-title" aria-describedby="remove-description">
       <h2 id="remove-title">Retirer ce livre ?</h2><p id="remove-description"></p>
       <div class="cl-dialog-actions"><button type="button" class="cl-cancel">Conserver le livre</button><button type="button" class="cl-confirm">Retirer de ma bibliothèque</button></div>
       <p class="cl-dialog-error" role="alert"></p>
     </dialog>
-    <dialog class="cl-edition-dialog" aria-labelledby="edition-title" aria-describedby="edition-book">
+    <dialog id="cl-edition-dialog" class="cl-edition-dialog" aria-labelledby="edition-title" aria-describedby="edition-book">
       <header class="cl-edition-header">
         <div><h2 id="edition-title">Choisir une édition</h2><p id="edition-book"></p></div>
         <button type="button" class="cl-edition-close" aria-label="Fermer le choix d’édition">×</button>
@@ -46,6 +63,22 @@
       <p class="cl-edition-status" role="status"></p>
       <div class="cl-edition-list"></div>
       <button type="button" class="cl-edition-more cl-primary" hidden>Voir les éditions suivantes</button>
+    </dialog>
+    <dialog id="cl-hidden-dialog" class="cl-hidden-dialog" aria-labelledby="cl-hidden-title">
+      <header class="cl-edition-header">
+        <h2 id="cl-hidden-title">Suggestions masquées</h2>
+        <button type="button" class="cl-edition-close" aria-label="Fermer les suggestions masquées" autofocus>×</button>
+      </header>
+      <p class="cl-hidden-status" role="status"></p>
+      <button class="cl-quiet cl-hidden-retry" type="button" hidden>Réessayer</button>
+      <section data-hidden-kind="book" aria-labelledby="cl-hidden-books" hidden>
+        <h3 id="cl-hidden-books">Livres</h3>
+        <ul class="cl-hidden-list"></ul>
+      </section>
+      <section data-hidden-kind="manhwa" aria-labelledby="cl-hidden-manhwa" hidden>
+        <h3 id="cl-hidden-manhwa">Manhwa</h3>
+        <ul class="cl-hidden-list"></ul>
+      </section>
     </dialog>
   </div>
   <noscript><p>Active JavaScript pour consulter ta bibliothèque et ajouter tes livres.</p></noscript>

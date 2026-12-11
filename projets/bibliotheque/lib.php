@@ -146,6 +146,68 @@ final class Books
 
 const SEARCH_PAGE_SIZE = 24;
 
+final class HiddenRecommendations
+{
+    private const NAMESPACE = 'bibliotheque-hidden';
+
+    public function __construct(private \PDO $db) {}
+
+    public function entries(int $user): array
+    {
+        $query = $this->db->prepare('SELECT settings_json FROM hub_user_settings WHERE user_id = ? AND namespace = ?');
+        $query->execute([$user, self::NAMESPACE]);
+        return json_decode((string) $query->fetchColumn(), true) ?? [];
+    }
+
+    private function keyFor(mixed $kind, mixed $reference): string
+    {
+        $id = match ($kind) {
+            'book' => key($reference, 'work'),
+            'manhwa' => anilistId($reference),
+            default => null,
+        };
+        if ($id === null) throw new LibraryError('Cette recommandation est invalide.', 422, 'invalid_input');
+        return $kind === 'book' ? 'book_' . substr($id, 7) : 'manhwa_' . $id;
+    }
+
+    public function hide(int $user, mixed $kind, mixed $reference, mixed $title = null, mixed $author = null): string
+    {
+        $id = $this->keyFor($kind, $reference);
+        $value = $title === null ? 1 : [
+            'title' => text($title, 200, 'Le titre'),
+            'author' => text($author ?? '', 200, 'Le nom de l’auteur', false),
+        ];
+        // Une seule mise à jour atomique conserve les masquages effectués depuis d’autres onglets.
+        $operation = $title === null ? 'JSON_INSERT' : 'JSON_SET';
+        $update = $this->db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite'
+            ? "ON CONFLICT(user_id, namespace) DO UPDATE SET settings_json = $operation(settings_json, ?, JSON(?))"
+            : "ON DUPLICATE KEY UPDATE settings_json = $operation(settings_json, ?, JSON_EXTRACT(?, '$'))";
+        $query = $this->db->prepare('INSERT INTO hub_user_settings (user_id, namespace, settings_json) VALUES (?, ?, ?) ' . $update);
+        $query->execute([$user, self::NAMESPACE, json_encode([$id => $value], JSON_THROW_ON_ERROR), '$.' . $id, json_encode($value, JSON_THROW_ON_ERROR)]);
+        return $id;
+    }
+
+    public function restore(int $user, mixed $kind, mixed $reference): string
+    {
+        $id = $this->keyFor($kind, $reference);
+        $query = $this->db->prepare('UPDATE hub_user_settings SET settings_json = JSON_REMOVE(settings_json, ?) WHERE user_id = ? AND namespace = ?');
+        $query->execute(['$.' . $id, $user, self::NAMESPACE]);
+        return $id;
+    }
+}
+
+function catalogFacets(array $doc): array
+{
+    $subjects = is_array($doc['subject'] ?? null) ? $doc['subject'] : [];
+    return [
+        'catalogTitle' => is_string($doc['title'] ?? null) ? $doc['title'] : '',
+        'subjects' => array_slice(array_values(array_filter($subjects,
+            static fn($subject) => is_string($subject) && strlen($subject) <= 120 && !preg_match('/[\x00-\x1f\x7f]/', $subject))), 0, 60),
+        'authors' => array_values(array_filter(is_array($doc['author_key'] ?? null) ? $doc['author_key'] : [],
+            static fn($author) => is_string($author) && preg_match('/^OL[0-9]{1,14}A$/D', $author))),
+    ];
+}
+
 function normalizeSearch(array $data): array
 {
     if (!isset($data['docs']) || !is_array($data['docs'])) throw new LibraryError('Open Library a renvoyé une réponse inattendue. Réessaie dans un instant.');
@@ -265,6 +327,71 @@ final class Catalog
             return ['books' => $books, 'nextPage' => $hasMore && $page < 1000 ? $page + 1 : null];
         });
     }
+    private function bookWorkSearch(array $works, string $fields, callable $normalize): array
+    {
+        if (!$works || count($works) > SEARCH_PAGE_SIZE) throw new LibraryError('La liste de lectures est invalide.', 422, 'invalid_input');
+        $works = array_unique(array_map(static function ($work) {
+            return key($work, 'work') ?? throw new LibraryError('Cette lecture est invalide.', 422, 'invalid_input');
+        }, $works));
+        sort($works);
+        $query = 'key:("' . implode('" OR "', $works) . '")';
+        return $this->bookRecommendationSearch($query, $fields, count($works), $normalize);
+    }
+    public function bookRecommendationSeeds(array $works): array
+    {
+        return $this->bookWorkSearch($works, 'key,title,subject,author_key', static function (array $docs): array {
+            $seeds = [];
+            foreach ($docs as $doc) {
+                $work = $doc['key'] ?? null;
+                if (is_string($work) && preg_match('~^(?:/works/)?(OL[0-9]+W)$~D', $work, $matches)) {
+                    $seeds['/works/' . $matches[1]] = catalogFacets($doc);
+                }
+            }
+            return ['seeds' => (object) $seeds];
+        });
+    }
+    public function hiddenBookDetails(array $works): array
+    {
+        return $this->bookWorkSearch($works, 'key,title,author_name,editions',
+            static fn(array $docs) => ['books' => normalizeSearch(['docs' => $docs])]);
+    }
+    public function bookRecommendations(array $subjects, array $authors, bool $french): array
+    {
+        if (count($subjects) > 10 || count($authors) > 6) throw new LibraryError('La sélection de thèmes est invalide.', 422, 'invalid_input');
+        $terms = [];
+        foreach ($subjects as $subject) {
+            $subject = text($subject, 120, 'Le thème');
+            $terms[] = 'subject:"' . addcslashes($subject, '\\"') . '"';
+        }
+        foreach ($authors as $author) {
+            if (!is_string($author) || !preg_match('/^OL[0-9]{1,14}A$/D', $author)) throw new LibraryError('La référence d’auteur est invalide.', 422, 'invalid_input');
+            $terms[] = 'author_key:' . $author;
+        }
+        if (!$terms) return ['books' => []];
+        $terms = array_unique($terms);
+        sort($terms);
+        $query = '(' . implode(' OR ', $terms) . ')' . ($french ? ' AND language:fre' : '');
+        return $this->bookRecommendationSearch($query, 'key,title,author_name,author_key,cover_i,cover_edition_key,editions,subject,language', SEARCH_PAGE_SIZE, static function (array $docs) use ($french): array {
+            $metadata = [];
+            foreach ($docs as $doc) {
+                $work = $doc['key'] ?? null;
+                if (!is_string($work)) continue;
+                $work = str_starts_with($work, '/works/') ? $work : '/works/' . $work;
+                $languages = is_array($doc['language'] ?? null) ? $doc['language'] : [];
+                $metadata[$work] = catalogFacets($doc) + ['french' => $french || (bool) array_intersect(['fre', 'fra', 'fr'], $languages)];
+            }
+            $books = array_map(static fn(array $book) => $book + ($metadata[$book['workKey']] ?? []), normalizeSearch(['docs' => $docs]));
+            return ['books' => $books];
+        });
+    }
+    private function bookRecommendationSearch(string $query, string $fields, int $limit, callable $normalize): array
+    {
+        $url = 'https://openlibrary.org/search.json?' . http_build_query(['q' => $query, 'lang' => 'fr', 'limit' => $limit, 'fields' => $fields], '', '&', PHP_QUERY_RFC3986);
+        return $this->cached('book-recommendations:v2:' . $url, $url, static function (array $data) use ($normalize): array {
+            if (!is_array($data['docs'] ?? null)) throw new LibraryError('Open Library a renvoyé une réponse inattendue.');
+            return $normalize($data['docs']);
+        });
+    }
     public function manhwa(string $query): array
     {
         return $this->manhwaPage($query, 1)['books'];
@@ -279,6 +406,50 @@ final class Catalog
             $hasMore = ($data['data']['Page']['pageInfo']['hasNextPage'] ?? false) === true;
             return ['books' => $books, 'nextPage' => $hasMore && $page < 1000 ? $page + 1 : null];
         }, $payload);
+    }
+    public function manhwaRecommendations(?int $seed, int $page): array
+    {
+        $fields = 'id type format countryOfOrigin isAdult title { english romaji native } coverImage { extraLarge large } staff(perPage: 8) { edges { role node { name { full } } } }';
+        $limit = SEARCH_PAGE_SIZE;
+        if ($seed === null) {
+            $payload = ['query' => "{ Page(perPage: $limit) { media(type: MANGA, countryOfOrigin: \"KR\", format_in: [MANGA, ONE_SHOT], isAdult: false, sort: POPULARITY_DESC) { $fields } } }"];
+        } else {
+            $payload = [
+                'query' => 'query ($id: Int!, $page: Int!) { Media(id: $id, type: MANGA) { recommendations(page: $page, perPage: ' . $limit . ', sort: RATING_DESC) { pageInfo { hasNextPage } nodes { mediaRecommendation { ' . $fields . ' } } } } }',
+                'variables' => ['id' => $seed, 'page' => $page],
+            ];
+        }
+        $cacheKey = 'anilist:recommendations:v1:' . ($seed === null ? 'popular' : "$seed:$page");
+        return $this->cached($cacheKey, 'https://graphql.anilist.co', static function (array $data) use ($seed, $page): array {
+            $media = $data['data']['Page']['media'] ?? null;
+            $hasMore = false;
+            if ($seed !== null) {
+                $connection = $data['data']['Media']['recommendations'] ?? [];
+                $nodes = $connection['nodes'] ?? null;
+                $hasMore = ($connection['pageInfo']['hasNextPage'] ?? false) === true;
+                if (is_array($nodes) && array_is_list($nodes)) {
+                    $media = array_column($nodes, 'mediaRecommendation');
+                }
+            }
+            if (!empty($data['errors']) || !is_array($media) || !array_is_list($media)) {
+                throw new LibraryError('La réponse AniList n’a pas pu être lue. Réessaie dans un instant.');
+            }
+            $media = array_values(array_filter($media, static fn($entry) => in_array($entry['format'] ?? null, ['MANGA', 'ONE_SHOT'], true)));
+            return ['books' => normalizeManhwa(['data' => ['Page' => ['media' => $media]]]), 'nextPage' => $hasMore ? $page + 1 : null];
+        }, $payload);
+    }
+    public function hiddenManhwaDetails(array $ids): array
+    {
+        if (!$ids || count($ids) > SEARCH_PAGE_SIZE) throw new LibraryError('La liste de manhwa est invalide.', 422, 'invalid_input');
+        $ids = array_unique(array_map(static function ($id) {
+            if (!is_string($id) || !preg_match('/^[1-9][0-9]{0,9}$/D', $id)) throw new LibraryError('La référence AniList est invalide.', 422, 'invalid_input');
+            return anilistId((int) $id);
+        }, $ids));
+        sort($ids);
+        $payload = ['query' => 'query ($ids: [Int]!, $limit: Int!) { Page(perPage: $limit) { media(id_in: $ids, type: MANGA, isAdult: false) { id type countryOfOrigin isAdult title { english romaji native } staff(perPage: 8) { edges { role node { name { full } } } } } } }',
+            'variables' => ['ids' => $ids, 'limit' => count($ids)]];
+        return $this->cached('anilist:hidden:v1:' . implode(',', $ids), 'https://graphql.anilist.co',
+            static fn(array $data) => ['books' => normalizeManhwa($data)], $payload);
     }
     public function editions(string $work, int $offset = 0, string $group = 'all'): array
     {
