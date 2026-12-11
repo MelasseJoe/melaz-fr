@@ -198,7 +198,10 @@
 #hub-galerie .book-cover .object-icon {inset:21px 16px auto 22px;height:38px;border:1px solid var(--folder-edge);border-radius:50%;}
 #hub-galerie .book-cover .object-number {bottom:19px;left:30px;}
 #hub-galerie .book-ribbon {position:absolute;right:13px;bottom:-9px;width:8px;height:32px;background:var(--folder-edge);clip-path:polygon(0 0,100% 0,100% 100%,50% 85%,0 100%);transform:translateZ(-3px);}
-#hub-galerie [data-folder=notebook] .project:hover .book-cover,#hub-galerie [data-folder=notebook] .project:focus-visible .book-cover {transform:translateZ(7px) rotateY(calc(-7deg - 60deg * var(--opening)));}
+@media (hover:hover) and (pointer:fine) {
+ #hub-galerie [data-folder=notebook] .project:hover .book-cover {transform:translateZ(7px) rotateY(calc(-7deg - 60deg * var(--opening)));}
+}
+#hub-galerie [data-folder=notebook] .project:focus-visible .book-cover,#hub-galerie [data-folder=notebook] .project[data-opening] .book-cover {transform:translateZ(7px) rotateY(calc(-7deg - 60deg * var(--opening)));}
 /* A low wooden keepsake box with a hinged lid and contents inside. */
 #hub-galerie [data-folder=box] .folder-object {width:136px;height:83px;transform:rotateX(calc(-20deg + var(--lean-x))) rotateY(calc(-24deg + var(--lean-y))) rotateZ(var(--angle));}
 #hub-galerie .box-body {position:absolute;inset:13px 0 0;border-radius:5px;background:linear-gradient(155deg,var(--folder-light),var(--folder-front));border:1px solid var(--folder-edge);transform:translateZ(0px);box-shadow:5px 6px 7px var(--object-shadow),inset 0 -13px 0 color-mix(in srgb,var(--folder-edge) 35%,transparent);}
@@ -315,8 +318,8 @@ body {margin:0;}
 
 /* Carnet Tempo : graphite et menthe, calendrier gravé et haltère. */
 /* La couverture reprend le papier crème, le titre et le bonbon du jeu. */
-#hub-galerie .fabrique-project {--folder-edge:#9f7060;--folder-back:#c89e8a;--folder-front:#f1ddcf;--folder-light:#fff9ee;--sheet:#fffcf7;--rule:#d9c5bb;}
-#hub-galerie .fabrique-project .book-cover {background:linear-gradient(105deg,#dfbcaa,var(--folder-light) 21%,var(--folder-front));}
+#hub-galerie .fabrique-project {--folder-edge:#966f63;--folder-back:#b98f80;--folder-front:#d6b7a5;--folder-light:#d6b7a5;--sheet:#f4eadb;--rule:#cabbab;}
+#hub-galerie .fabrique-project .book-cover {background:repeating-linear-gradient(0deg,transparent 0 2px,#573b2b08 2px 3px),var(--folder-front);box-shadow:2px 0 0 var(--folder-edge),0 2px 0 var(--folder-edge);}
 #hub-galerie .fabrique-project .book-cover::after {content:"";position:absolute;inset:9% 9% 10% 12%;border:1px solid #94615659;border-radius:4px;pointer-events:none;}
 #hub-galerie .fabrique-project .book-ribbon {background:#9e4f65;}
 #hub-galerie .fabrique-cover-candy {position:absolute;inset:15% 11% auto;width:78%;height:52%;object-fit:contain;filter:drop-shadow(0 3px 2px #78473938);}
@@ -325,7 +328,10 @@ body {margin:0;}
 #hub-galerie .plateaux-project {--folder-edge:light-dark(#536d48,#293e26);--folder-back:light-dark(#6e8460,#3b5037);--folder-front:light-dark(#a5b897,#6f8562);--folder-light:light-dark(#c1ceb3,#91a57f);--sheet:light-dark(#fffbed,#d4d8bc);--rule:light-dark(#c7c7ab,#8c977a);--cover-print:light-dark(#304a29,#172b14);--cover-shadow:light-dark(#29391d42,#0007);}
 #hub-galerie .plateaux-project .book-ribbon {background:var(--folder-edge);}
 #hub-galerie .plateaux-project .book-cover {border-radius:3px 7px 7px 3px;transform:translateZ(9px) rotateY(-12deg);box-shadow:inset 0 1px 0 color-mix(in srgb,var(--sheet) 50%,transparent),inset -1px -1px 1px color-mix(in srgb,var(--folder-edge) 50%,transparent),2px 0 0 var(--folder-back),2px 2px 0 var(--folder-edge),0 3px 0 var(--folder-edge);}
-#hub-galerie [data-folder=notebook] .plateaux-project:hover .book-cover,#hub-galerie [data-folder=notebook] .plateaux-project:focus-visible .book-cover {transform:translateZ(9px) rotateY(calc(-12deg - 60deg * var(--opening)));}
+@media (hover:hover) and (pointer:fine) {
+ #hub-galerie [data-folder=notebook] .plateaux-project:hover .book-cover {transform:translateZ(9px) rotateY(calc(-12deg - 60deg * var(--opening)));}
+}
+#hub-galerie [data-folder=notebook] .plateaux-project:focus-visible .book-cover,#hub-galerie [data-folder=notebook] .plateaux-project[data-opening] .book-cover {transform:translateZ(9px) rotateY(calc(-12deg - 60deg * var(--opening)));}
 #hub-galerie .plateaux-cover-title {position:absolute;bottom:13px;left:14px;right:9px;color:var(--cover-print);font:400 11.5px/1.08 'Instrument Serif Cover',serif;letter-spacing:-.15px;text-shadow:0 1px 0 color-mix(in srgb,var(--sheet) 45%,transparent);}
 #hub-galerie .plateaux-cover-window {position:absolute;left:15px;right:12px;top:14px;height:58px;border-radius:4px;background:var(--folder-edge);box-shadow:inset 2px 3px 4px var(--cover-shadow),0 1px 0 var(--sheet),-1px -1px 0 var(--folder-back);overflow:hidden;}
 #hub-galerie .plateaux-cover-window i {display:block;position:absolute;left:7px;right:7px;top:12px;height:20px;background:var(--sheet);border-radius:1px 3px 2px 2px;box-shadow:0 2px 0 var(--folder-back),0 3px 4px var(--cover-shadow);}
@@ -378,3 +384,27 @@ body {margin:0;}
 #hub-galerie .transit-ticket:after {right:-5px;box-shadow:-1px 0 0 var(--transit-gold);}
 #hub-galerie .transit-ticket-kicker,#hub-galerie .transit-ticket-city {font:400 5px/1.4 'Space Grotesk',sans-serif;text-transform:uppercase;letter-spacing:.7px;white-space:nowrap;}
 #hub-galerie .transit-ticket-title {font:400 12px/1.02 'Playfair Display',Georgia,serif;text-align:center;margin:5px 0 4px;letter-spacing:-.3px;}
+
+/* Échiquier — Reliure de club. */
+#hub-galerie .chess-project {
+ --folder-edge:#142a21;--folder-back:#203d33;--folder-front:#203d33;--folder-light:#29483b;
+ --sheet:#f2e7cb;--rule:#d2c8b2;--chess-gold:#decfa4;
+}
+#hub-galerie .chess-project .book-cover {
+ border-color:#746c48;
+ background:repeating-linear-gradient(0deg,transparent 0 2px,#ffffff08 2px 3px),#203d33;
+}
+#hub-galerie .chess-project .book-cover::after {background:none;}
+#hub-galerie .chess-cover-frame {position:absolute;inset:6.8% 9%;border:1px solid #c7b67c88;pointer-events:none;}
+#hub-galerie .chess-cover-knight {position:absolute;left:28.6%;top:18%;width:43%;height:36%;object-fit:contain;filter:drop-shadow(1px 2px 1px #0002);}
+#hub-galerie .chess-cover-title {position:absolute;bottom:15%;left:0;right:0;text-align:center;color:var(--chess-gold);font:400 13px/1.1 'Playfair Display',Georgia,serif;letter-spacing:-.5px;}
+#hub-galerie .fabrique-cover-candy {filter:saturate(.7) contrast(.82) brightness(.96);}
+#hub-galerie .chess-project .book-page::after {display:none;}
+#hub-galerie .chess-page-calendar i {background:#eee9df;}
+#hub-galerie .chess-page-calendar i[data-level="1"] {background:#e8cfad;}
+#hub-galerie .chess-page-calendar i[data-level="2"] {background:#d3a573;}
+#hub-galerie .chess-page-calendar i[data-level="3"] {background:#b27849;}
+#hub-galerie .chess-page-calendar i[data-level="4"] {background:#85502c;}
+@media (hover:none) {
+ #hub-galerie .project:hover .folder-object {transform:rotateX(-13deg) rotateY(-23deg) rotateZ(var(--angle));}
+}

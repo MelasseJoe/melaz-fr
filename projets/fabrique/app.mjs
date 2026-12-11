@@ -153,7 +153,7 @@ function machineIcon(id) {
 
 function syncMachineLine(line) {
   const count=Number(line.dataset.count);
-  const packSize=mobileLayout.matches&&count>=10 ? (count>=30?10:5) : 1;
+  const packSize=count>=10 ? (count>=30?10:5) : 1;
   const grouped=packSize>1;
   const slots=Math.ceil(count/packSize);
   if(line.firstElementChild&&line.firstElementChild.classList.contains('machine-pack')!==grouped){

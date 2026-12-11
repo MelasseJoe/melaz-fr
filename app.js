@@ -40,7 +40,8 @@
   const libraryCover = project.cover === 'bibliotheque';
   const tasksCover = project.cover === 'plateaux';
   const candyCover = project.cover === 'fabrique';
-  item.className = 'project' + (tempoCover ? ' tempo-project' : '') + (transitCover ? ' transit-project' : '') + (libraryCover ? ' library-project' : '') + (tasksCover ? ' plateaux-project' : '') + (candyCover ? ' fabrique-project' : '');
+  const chessCover = project.cover === 'echiquier';
+  item.className = 'project' + (tempoCover ? ' tempo-project' : '') + (transitCover ? ' transit-project' : '') + (libraryCover ? ' library-project' : '') + (tasksCover ? ' plateaux-project' : '') + (candyCover ? ' fabrique-project' : '') + (chessCover ? ' chess-project' : '');
   item.setAttribute('aria-label', (url ? 'Ouvrir ' : 'Découvrir ') + project.title);
   const preview = document.createElement('span');
   preview.className = 'folder-preview';
@@ -49,12 +50,13 @@
    const row = Math.floor(cell / 11), column = cell % 11;
    return '<i class="' + ([0,2,4].includes(row) && (column + row) % 5 !== 0 ? 'sport' : 'pause') + '"></i>';
   }).join('') + '</span>' : '';
-  const innerPage = tempoCover ? '<span class="tempo-page-calendar">' + Array.from({ length: 42 }, (_, cell) => '<i class="' + ([0,2,4].includes(cell % 7) ? 'sport' : '') + '"></i>').join('') + '</span>' : tasksCover ? '<span class="plateaux-page-list"><i></i><i></i><i></i></span>' : '';
+  const innerPage = tempoCover ? '<span class="tempo-page-calendar">' + Array.from({ length: 42 }, (_, cell) => '<i class="' + ([0,2,4].includes(cell % 7) ? 'sport' : '') + '"></i>').join('') + '</span>' : chessCover ? '<span class="tempo-page-calendar chess-page-calendar">' + Array.from({ length: 42 }, (_, cell) => '<i data-level="' + ((cell * 7 + Math.floor(cell / 7) * 3) % 5) + '"></i>').join('') + '</span>' : tasksCover ? '<span class="plateaux-page-list"><i></i><i></i><i></i></span>' : '';
   const transitArt = '<span class="transit-cover-kicker">Carnet de trajets</span><span class="transit-ticket"><span class="transit-ticket-kicker">Un aller simple</span><span class="transit-ticket-title">Entre<br>deux rames</span><span class="transit-ticket-city">Paris · Métro</span></span><span class="transit-cover-footer">02 — Transport</span>';
   const libraryArt = '<span class="library-cover-title">Ma<br>bibliothèque</span><span class="library-cover-books"><i></i><i></i><i></i></span><span class="library-cover-shelf"></span>';
   const tasksArt = '<span class="plateaux-cover-window"><i></i><i></i><i></i></span><span class="plateaux-cover-title">À tête reposée</span>';
   const candyArt = '<img class="fabrique-cover-candy" src="./projets/fabrique/resources/candy-cover.png" alt="" decoding="async" loading="lazy"><span class="fabrique-cover-title">La Fabrique</span>';
-  const coverArt = tempoCover ? calendar + '<span class="tempo-haltere">' + icon('dumbbell') + '</span>' : transitCover ? transitArt : libraryCover ? libraryArt : tasksCover ? tasksArt : candyCover ? candyArt : '<span class="object-icon">' + icon(project.icon) + '</span><span class="object-number">' + String(i+1).padStart(2,'0') + '</span>';
+  const chessArt = '<span class="chess-cover-frame"></span><img class="chess-cover-knight" src="./projets/echiquier/pieces/wn.svg" alt="" decoding="async"><span class="chess-cover-title">Échiquier</span>';
+  const coverArt = tempoCover ? calendar + '<span class="tempo-haltere">' + icon('dumbbell') + '</span>' : transitCover ? transitArt : libraryCover ? libraryArt : tasksCover ? tasksArt : candyCover ? candyArt : chessCover ? chessArt : '<span class="object-icon">' + icon(project.icon) + '</span><span class="object-number">' + String(i+1).padStart(2,'0') + '</span>';
   preview.innerHTML = '<span class="folder-shadow"></span><span class="folder-object" style="--angle:' + [-5,5,-3,3,-7,2][i % 6] + 'deg"><span class="book-back"></span><span class="book-pages"></span><span class="book-page">' + innerPage + '</span><span class="book-ribbon"></span><span class="book-cover"><span class="book-cover-edge"></span><span class="book-cover-bottom"></span>' + coverArt + '</span></span>';
   const caption = document.createElement('span');
   caption.className = 'folder-caption';
@@ -69,6 +71,16 @@
   caption.append(label, meta);
   item.append(preview, caption);
   grid.append(item);
+  if (url) item.addEventListener('click', event => {
+   if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+   item.setAttribute('data-opening', '');
+   if (event.detail > 0 && matchMedia('(hover: none) and (pointer: coarse)').matches && !reduced.matches) {
+    event.preventDefault();
+    if (item.dataset.navigating) return;
+    item.dataset.navigating = 'true';
+    setTimeout(() => location.assign(item.href), 230);
+   }
+  });
   if (!url) item.addEventListener('click', () => { dialog.querySelector('h2').textContent = project.title; dialog.showModal(); });
   item.addEventListener('pointermove', event => {
    if (reduced.matches || event.pointerType === 'touch') return;
@@ -82,6 +94,12 @@
    const folder = item.querySelector('.folder-object');
    folder.style.setProperty('--lean-y', '0deg'); folder.style.setProperty('--lean-x', '0deg'); item.style.setProperty('--shadow-x', '0px');
   });
+ });
+ window.addEventListener('pageshow', () => {
+  for (const item of grid.querySelectorAll('[data-opening]')) {
+   item.removeAttribute('data-opening');
+   delete item.dataset.navigating;
+  }
  });
  dialog.querySelector('button').addEventListener('click', () => dialog.close());
  dialog.addEventListener('click', event => { if (event.target !== dialog) return; const r = dialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close(); });
