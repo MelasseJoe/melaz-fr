@@ -96,7 +96,9 @@ try {
  assert.ok(await page.locator('[data-tasks] .p-row-main').evaluateAll(items=>items.some(item=>item.getAnimations().length>0)));
  await page.mouse.up();await page.getByText('Ordre des tâches enregistré.',{exact:true}).waitFor();
  assert.equal(s.calls[0].action,'reorder');assert.equal(s.calls[0].input.listId,null);assert.equal(s.calls[0].input.priority,'high');assert.equal(s.calls[0].input.tasks.length,3);
- await page.reload();await page.locator('[data-list-id=rappels]').click();assert.deepEqual((await s.order()).slice(0,3),[ids[1],ids[2],ids[0]]);
+ await page.reload();
+ await page.locator('[data-tasks] > .p-row').first().waitFor();
+ assert.deepEqual((await s.order()).slice(0,3),[ids[1],ids[2],ids[0]]);
  // Échap remet l’ordre d’origine et n’envoie rien au serveur.
  const saved = await s.order(), count = s.calls.length;
  await s.hold(ids[1]);await page.mouse.move(150,700);await page.keyboard.press('Escape');await page.mouse.up();assert.deepEqual(await s.order(),saved);assert.equal(s.calls.length,count);

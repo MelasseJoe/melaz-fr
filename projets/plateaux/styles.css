@@ -123,10 +123,82 @@ body {
   gap: 10px;
   border-radius: 0;
   font-size: 17px;
+  position: relative;
+  z-index: 1;
+  background: var(--sheet);
 }
-.p-main .p-list-link + .p-list-link { border-top: 1px solid var(--hair); }
-.p-main .p-list-link:first-child { border-start-start-radius: 10px; border-start-end-radius: 10px; }
-.p-main .p-list-link:last-child { border-end-start-radius: 10px; border-end-end-radius: 10px; }
+.p-index { overflow: hidden; overflow: clip; }
+.p-index-row { position: relative; overflow: hidden; }
+.p-index-row + .p-index-row { border-top: 1px solid var(--hair); }
+.p-index-row:has([data-list-delete]) { touch-action: pan-y; background: var(--list-delete-fill); }
+.p-main .p-list-link:focus-visible { outline-offset: -3px; }
+@property --p-list-reveal {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+.p-main .p-list-link[aria-controls] {
+  touch-action: pan-y;
+  clip-path: inset(0 var(--p-list-reveal, 0px) 0 0);
+  transition: --p-list-reveal 340ms cubic-bezier(.22,.74,.24,1);
+  -webkit-touch-callout: none;
+}
+.p-list-link[aria-controls] .p-list-name {
+  max-width: calc(100% - var(--list-delete-width));
+}
+.p-list-link[aria-controls] .p-list-count { margin-inline-start: auto; }
+.p-main .p-list-link.p-list-dragging { transition: none; }
+.p-app {
+  --list-delete-width: 112px;
+  --list-delete-fill: light-dark(#913f38, #f0bdb2);
+  --list-delete-hover: light-dark(#a54a42, #f7a999);
+  --list-delete-pressed: light-dark(#7d332e, #eb9c8b);
+  --list-delete-ink: light-dark(#fff, #48221e);
+}
+.p-main .p-list-delete {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: var(--list-delete-width);
+  min-height: 0;
+  padding: 0;
+  border-radius: 0;
+  background: var(--list-delete-fill);
+  color: var(--list-delete-ink);
+  transition: background-color 140ms ease;
+}
+.p-main .p-list-delete:hover:not(:disabled) { background: var(--list-delete-hover); }
+.p-main .p-list-delete:active:not(:disabled) { background: var(--list-delete-pressed); }
+.p-main .p-list-delete:disabled { visibility: hidden; }
+.p-main .p-list-delete:focus-visible { outline-color: currentColor; outline-offset: -4px; }
+.p-list-undo {
+  position: fixed;
+  z-index: 20;
+  bottom: max(12px, env(safe-area-inset-bottom, 0px));
+  inset-inline: 0;
+  width: min(636px, calc(100% - 36px));
+  margin-inline: auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 6px 2px 12px;
+  border: 1px solid var(--hair);
+  border-radius: 11px;
+  background: var(--sheet);
+  box-shadow: 0 8px 26px #121e1129;
+}
+.p-home:has(.p-list-undo:not([hidden])) { padding-bottom: 65px; }
+.p-list-undo:not([hidden]) { animation: p-list-undo-in 280ms cubic-bezier(.22,.74,.24,1); }
+.p-list-undo button { text-decoration: underline; text-underline-offset: 3px; }
+@keyframes p-list-undo-in {
+  from { opacity: 0; transform: translateY(9px) scale(.98); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .p-main .p-list-link[aria-controls], .p-main .p-list-delete, .p-list-undo:not([hidden]) {
+    transition: none;
+    animation: none;
+  }
+}
 .p-list-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .p-list-count, .p-list-arrow { flex: none; }
 .p-list-count { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -272,7 +344,7 @@ body {
 .p-feedback .p-message { flex: 1 1 150px; }
 .p-message[data-error=true] { color: var(--danger); }
 @media (hover: hover) and (pointer: fine) {
-  .p-main button:not(.p-primary):not(.p-task-text):hover:not(:disabled) { background: var(--wash); }
+  .p-main button:not(.p-primary):not(.p-task-text):hover:not(:disabled):where(:not(.p-list-delete)) { background: var(--wash); }
   .p-main .p-primary:hover:not(:disabled) { opacity: .88; }
   .p-hub:hover { text-decoration: underline; text-underline-offset: 3px; }
 }

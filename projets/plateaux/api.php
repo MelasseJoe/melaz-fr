@@ -17,9 +17,9 @@ try {
     $action = $_GET['action'] ?? ($method === 'GET' ? 'list' : '');
     if (!is_string($action)) throw new Plateaux\TaskError('Action inconnue.', 404, 'not_found');
     $tasks = new Plateaux\Tasks(HubAuth\database());
-    if ($method === 'GET' && $action === 'list') respond(200, ['tasks' => $tasks->all($user['id'])] + $tasks->listCatalog($user['id']));
+    if ($method === 'GET' && $action === 'list') respond(200, $tasks->notebook($user['id']));
     if ($method === 'POST') {
-        if (!in_array($action, ['create', 'update', 'delete', 'create_list', 'rename_list', 'reorder'], true)) throw new Plateaux\TaskError('Action inconnue.', 404, 'not_found');
+        if (!in_array($action, ['create', 'update', 'delete', 'create_list', 'rename_list', 'delete_list', 'restore_list', 'reorder'], true)) throw new Plateaux\TaskError('Action inconnue.', 404, 'not_found');
         if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) throw new Plateaux\TaskError('Le contenu doit être du JSON.', 415, 'invalid_input');
         $limit = $action === 'reorder' ? 262144 : 4096;
         $raw = file_get_contents('php://input', false, null, 0, $limit + 1);
@@ -29,6 +29,11 @@ try {
         if (!is_array($input) || array_is_list($input)) throw new Plateaux\TaskError('Cette requête est invalide.', 422, 'invalid_input');
         if ($action === 'create_list') respond(201, ['list' => $tasks->createList($user['id'], $input)]);
         if ($action === 'rename_list') respond(200, ['list' => $tasks->renameList($user['id'], $input)]);
+        if ($action === 'delete_list' || $action === 'restore_list') {
+            if ($action === 'delete_list') $tasks->removeList($user['id'], $input);
+            else $tasks->restoreList($user['id'], $input);
+            respond(200, $tasks->notebook($user['id']));
+        }
         if ($action === 'reorder') respond(200, ['tasks' => $tasks->reorder($user['id'], $input)]);
         $task = match ($action) {
             'create' => $tasks->create($user['id'], $input),
@@ -44,7 +49,7 @@ try {
 } catch (Throwable $error) {
     error_log('Plateaux: ' . get_class($error));
     $missing = $error instanceof PDOException && (
-        (in_array((string) $error->getCode(), ['42S02', 'HY000'], true) && preg_match('/todo_tasks|todo_lists|list_id/', $error->getMessage()))
+        (in_array((string) $error->getCode(), ['42S02', 'HY000'], true) && preg_match('/todo_tasks|todo_lists|todo_list_deletions|list_id/', $error->getMessage()))
         || ((string) $error->getCode() === '42S22' && preg_match('/list_id|position/', $error->getMessage()))
     );
     respond(503, ['error' => $missing ? 'Les tâches ne sont pas encore disponibles. Le propriétaire doit terminer l’installation.' : 'Les tâches sont momentanément indisponibles. Réessaie dans un instant.', 'code' => $missing ? 'setup_required' : 'unavailable']);

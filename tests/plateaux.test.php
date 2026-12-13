@@ -100,3 +100,55 @@ check($restoredOrder['position'] === 5,'une tâche rétablie arrive en fin de gr
 $otherPriority = $repo->update(9,['id'=>$restoredOrder['id'],'revision'=>$restoredOrder['revision'],'priority'=>'low']);
 check($otherPriority['priority'] === 'low' && $otherPriority['listId'] === $orderList['id'] && $otherPriority['position'] === 1,'changer la priorité ajoute en fin du nouveau groupe sans changer de liste');
 echo "Tests de l’ordre des tâches terminés.\n";
+
+$db->exec('CREATE TABLE todo_list_deletions (user_id INTEGER, operation_id TEXT, list_id TEXT, snapshot TEXT, expires_at INTEGER, PRIMARY KEY(user_id,operation_id))');
+$owner = 12;
+$weekend = $repo->createList($owner, ['id'=>str_repeat('a',32),'name'=>'Week-end']);
+$repo->createList(13, $weekend);
+$repo->renameList($owner, ['id'=>'rappels','previousName'=>'Rappels','name'=>'Accueil']);
+$base = $repo->create($owner, ['id'=>str_repeat('1',32),'title'=>'Déjà dans Accueil','priority'=>'normal']);
+$openTask = $repo->create($owner, ['id'=>str_repeat('2',32),'title'=>'Réserver','priority'=>'normal','listId'=>$weekend['id']]);
+$closedTask = $repo->create($owner, ['id'=>str_repeat('3',32),'title'=>'Préparer','priority'=>'low','listId'=>$weekend['id']]);
+$closedTask = $repo->update($owner, ['id'=>$closedTask['id'],'revision'=>$closedTask['revision'],'done'=>true]);
+$deletion = $weekend + ['operation'=>str_repeat('d',32)];
+$original = $repo->notebook($owner);
+rejects(fn()=>$repo->removeList($owner, ['id'=>str_repeat('0',32)] + $deletion),422,'protection de la liste par défaut');
+rejects(fn()=>$repo->removeList(14,$deletion),404,'suppression d’une liste étrangère refusée');
+rejects(fn()=>$repo->removeList($owner,['name'=>'Ancien nom'] + $deletion),409,'suppression depuis un ancien nom refusée');
+$db->exec("CREATE TRIGGER todo_test_fail BEFORE INSERT ON todo_list_deletions BEGIN SELECT RAISE(ABORT, 'Échec volontaire'); END");
+try {
+    $repo->removeList($owner,$deletion);
+    throw new RuntimeException('FAIL: la suppression aurait dû échouer');
+} catch (PDOException) {
+    check($repo->notebook($owner) === $original, 'une erreur rétablit les tâches et la liste ensemble');
+}
+$db->exec('DROP TRIGGER todo_test_fail');
+$repo->removeList($owner,$deletion);
+$afterDeletion = $repo->notebook($owner);
+$moved = array_column($afterDeletion['tasks'], null, 'id');
+check($afterDeletion['lists'] === [] && $afterDeletion['defaultListName'] === 'Accueil' && $repo->listCatalog(13)['lists'] === [$weekend], 'suppression du compte courant et conservation de la liste par défaut renommée');
+check($moved[$base['id']] === $base && $moved[$openTask['id']]['listId'] === null && $moved[$openTask['id']]['position'] === $base['position'] + 1, 'les tâches à faire rejoignent la fin de leur groupe');
+check($moved[$closedTask['id']]['listId'] === null && $moved[$closedTask['id']]['done'] && $moved[$closedTask['id']]['priority'] === 'low', 'les tâches terminées conservent leur état et leur priorité');
+rejects(fn()=>$repo->update($owner,['id'=>$openTask['id'],'revision'=>$openTask['revision'],'done'=>true]),409,'une version antérieure au déplacement ne peut pas écraser la tâche');
+$repo->removeList($owner,$deletion);
+check($repo->notebook($owner) === $afterDeletion,'réessayer la suppression ne déplace aucune tâche une deuxième fois');
+rejects(fn()=>$repo->restoreList(13,$deletion),404,'annulation étrangère refusée');
+$replacement = $repo->createList($owner, ['id'=>str_repeat('b',32),'name'=>'Week-end']);
+rejects(fn()=>$repo->restoreList($owner,$deletion),409,'une liste de même nom bloque la restauration');
+$repo->renameList($owner, ['id'=>$replacement['id'],'previousName'=>'Week-end','name'=>'Autre liste']);
+$edited = $repo->update($owner, ['id'=>$openTask['id'],'revision'=>$moved[$openTask['id']]['revision'],'done'=>true]);
+$repo->restoreList($owner,$deletion);
+$afterRestore = $repo->notebook($owner);
+$restored = array_column($afterRestore['tasks'], null, 'id');
+check(in_array($weekend,$afterRestore['lists'],true) && $restored[$base['id']] === $base, 'annuler restaure la liste sans déplacer les autres tâches');
+check($restored[$openTask['id']]['listId'] === $weekend['id'] && $restored[$openTask['id']]['done'] && $restored[$openTask['id']]['revision'] === $edited['revision'] + 1, 'l’annulation conserve les changements faits après la suppression');
+check($restored[$closedTask['id']]['listId'] === $weekend['id'] && $restored[$closedTask['id']]['position'] === $closedTask['position'], 'le rattachement et l’ordre initial sont rétablis');
+$repo->restoreList($owner,$deletion);
+check($repo->notebook($owner) === $afterRestore, 'réessayer l’annulation ne modifie pas les versions');
+rejects(fn()=>$repo->removeList($owner,$deletion),409,'un ancien envoi ne supprime pas une liste restaurée');
+$emptyDeletion = ['id'=>$replacement['id'],'name'=>'Autre liste','operation'=>str_repeat('c',32)];
+$repo->removeList($owner,$emptyDeletion);
+check(count($repo->listCatalog($owner)['lists']) === 1 && $repo->all($owner) === $afterRestore['tasks'], 'une liste vide se supprime sans modifier les tâches');
+$repo->restoreList($owner,$emptyDeletion);
+check(count($repo->listCatalog($owner)['lists']) === 2, 'une liste vide peut être restaurée');
+echo "Tests de suppression et de restauration des listes terminés.\n";

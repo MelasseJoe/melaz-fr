@@ -20,8 +20,8 @@
   <link rel="stylesheet" href="../../assets/auth/session.css?v=20261113-alignment-1">
   <script defer src="../../assets/auth/session.js?v=20261102-remember-1"></script>
   <link rel="preload" href="assets/instrument-serif.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=20261203-titre-1">
-  <script type="module" src="app.mjs?v=20261203-titre-1"></script>
+  <link rel="stylesheet" href="styles.css?v=20261213-suppression-listes-3">
+  <script type="module" src="app.mjs?v=20261213-suppression-listes-2"></script>
 </head>
 <body class="plateaux-page">
   <div id="plateaux" class="p-app">
@@ -36,6 +36,7 @@
           <h1 id="p-home-title">Mes listes</h1>
         </header>
         <nav class="p-index" data-index aria-label="Mes listes"></nav>
+        <p class="p-sr-only" id="p-list-actions-hint">Pour afficher l’action Supprimer, maintiens la liste, glisse-la vers la gauche ou appuie sur la flèche gauche au clavier.</p>
         <button class="p-secondary p-new-list" type="button" data-new-list aria-expanded="false" aria-controls="p-list-form" disabled>
           <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons.svg#plus"></use></svg>
           Nouvelle liste
@@ -52,6 +53,10 @@
             <p class="p-message" role="status">Ouverture de tes tâches…</p>
             <button class="p-secondary" type="button" data-retry hidden>Réessayer</button>
           </div>
+        </div>
+        <div class="p-list-undo" data-list-undo hidden>
+          <p data-list-status role="status"></p>
+          <button type="button" class="p-secondary" data-undo-list>Annuler</button>
         </div>
       </section>
 

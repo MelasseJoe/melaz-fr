@@ -5,6 +5,7 @@ import {
 import {installTaskReorder} from './reorder.mjs?v=20261202-ordre-3';
 import {taskCompletionFeedback, taskRestorationFeedback} from './completion.mjs?v=20261202-validation-5';
 import {installTitleTransition} from './navigation.mjs?v=20261203-titre-1';
+import {installListActions, collapseListRow, animateRestoredList} from './list-actions.mjs?v=20261213-2';
 
 const app = document.getElementById('plateaux');
 const find = selector => app.querySelector(selector);
@@ -26,6 +27,8 @@ const renameSave = find('[data-save-rename]');
 const openCount = find('[data-open-count]');
 const feedbackPanel = find('[data-feedback]');
 const retryButton = find('[data-retry]');
+const listUndo = find('[data-list-undo]');
+const undoListButton = find('[data-undo-list]');
 const donePanel = find('.p-done');
 const openRows = find('[data-tasks]');
 const doneRows = find('[data-done]');
@@ -42,6 +45,8 @@ let ready = false, busy = false, refreshing = false, refreshQueued = false;
 let epoch = 0, lastRefresh = 0, pendingTask = null, pendingList = null;
 let renameBase = null;
 let sorting = false;
+let pendingListDeletion = null, undoDeletion = null, listUndoTimer;
+let retryWork = null;
 
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons.svg#${name}"></use></svg>`;
 const setText = (element, value) => {
@@ -65,20 +70,30 @@ function listName(id) {
   if (id === allLists) return allLabel;
   return lists.find(list => list.id === (id ?? defaultList.id))?.name ?? defaultList.name;
 }
+const indexLink = id => index.querySelector(`[data-list-id="${id}"]`);
+
 function setLists(next) {
   if (next.length === lists.length && next.every((list, i) => list.id === lists[i].id && list.name === lists[i].name)) return;
   lists = next;
+  if (!lists.some(list => list.id === lastList)) lastList = defaultList.id;
   destination.replaceChildren(...lists.map(list => new Option(list.name, list.id)));
   destination.value = lastList;
 }
 destination.append(new Option(defaultList.name, defaultList.id));
 function applyNotebook(reply) {
-  const notebook = notebookFromReply(reply);
+  setNotebook(notebookFromReply(reply));
+}
+function setNotebook(notebook) {
   setLists(notebook.lists);
   tasks = notebook.tasks;
+  if (activeList !== null && activeList !== allLists && !lists.some(list => list.id === activeList)) {
+    history.replaceState(null, '');
+    selectList(null);
+  }
 }
 
 function feedback(text = '', error = false, retry = false) {
+  retryWork = typeof retry === 'function' ? retry : null;
   if (activeList !== null) {
     const inForm = error && (!taskForm.hidden || !renameForm.hidden);
     const slot = find(inForm ? '[data-form-feedback]' : '[data-task-feedback]');
@@ -115,6 +130,7 @@ function closeRename() {
 function selectList(id, event) {
   taskReorder.cancel();
   if (id !== null && id !== allLists && !lists.some(list => list.id === id)) return;
+  listActions.close();
   const previous = activeList;
   const indexTitle = listId => index.querySelector(`[data-list-id="${listId}"] .p-list-name`);
   const finishTransition = titleTransition.prepare({
@@ -135,7 +151,7 @@ function selectList(id, event) {
   (id === null ? find('[data-home-feedback]') : find('[data-task-feedback]')).append(feedbackPanel);
   feedback();
   sync();
-  const target = id ? back : index.querySelector(`[data-list-id="${previous}"]`) ?? index.firstElementChild;
+  const target = id ? back : indexLink(previous) ?? index.querySelector('[data-list-id]');
   target?.focus({preventScroll:true});
   finishTransition({
     page:id === null ? home : listPage,
@@ -143,8 +159,19 @@ function selectList(id, event) {
   });
 }
 
+function openList(id, event) {
+  history.pushState({plateauxList:id}, '');
+  selectList(id, event);
+}
+
+function restoreList(event) {
+  const id = history.state?.plateauxList;
+  const next = id === allLists || lists.some(list => list.id === id) ? id : null;
+  if (next !== activeList) selectList(next, event);
+}
+
 function renderIndex() {
-  const buttons = new Map([...index.children].map(button => [button.dataset.listId, button]));
+  const rows = new Map([...index.children].map(row => [row.firstElementChild.dataset.listId, row]));
   const counts = new Map();
   let total = 0;
   for (const task of tasks) {
@@ -155,13 +182,33 @@ function renderIndex() {
   }
   let previous = null;
   for (const {id, name} of [...lists, {id:allLists, name:allLabel}]) {
-    const button = buttons.get(id) ?? document.createElement('button');
-    if (!buttons.has(id)) {
+    let row = rows.get(id);
+    if (!row) {
+      row = document.createElement('div');
+      row.className = 'p-index-row';
+      const button = document.createElement('button');
       button.className = 'p-list-link';
       button.type = 'button';
       button.dataset.listId = id;
       button.innerHTML = '<span class="p-list-name"></span><span class="p-list-count"></span><span class="p-list-arrow" aria-hidden="true">›</span>';
+      row.append(button);
+      if (id !== defaultList.id && id !== allLists) {
+        const action = document.createElement('button');
+        action.type = 'button';
+        action.className = 'p-list-delete';
+        action.id = 'p-delete-list-' + id;
+        action.setAttribute('data-list-delete', '');
+        action.disabled = true;
+        action.textContent = 'Supprimer';
+        button.setAttribute('aria-controls', action.id);
+        button.setAttribute('aria-expanded', 'false');
+        button.setAttribute('aria-describedby', 'p-list-actions-hint');
+        button.setAttribute('aria-keyshortcuts', 'ArrowLeft Shift+F10');
+        row.append(action);
+      }
     }
+    const button = row.firstElementChild;
+    row.querySelector('[data-list-delete]')?.setAttribute('aria-label', 'Supprimer « ' + name + ' »');
     const count = id === allLists ? total : counts.get(id) ?? 0;
     setText(button.querySelector('.p-list-name'), name);
     const counter = button.querySelector('.p-list-count');
@@ -169,11 +216,11 @@ function renderIndex() {
     button.setAttribute('aria-label', ready ? `${name}, ${count} tâche${count === 1 ? '' : 's'} à faire` : name);
     button.disabled = busy || !ready;
     const next = previous ? previous.nextElementSibling : index.firstElementChild;
-    if (button !== next) index.insertBefore(button, next);
-    previous = button;
-    buttons.delete(id);
+    if (row !== next) index.insertBefore(row, next);
+    previous = row;
+    rows.delete(id);
   }
-  buttons.forEach(button => button.remove());
+  rows.forEach(row => row.remove());
 }
 
 function actionButton(id) {
@@ -294,6 +341,7 @@ function sync() {
   listInput.readOnly = taskInput.readOnly = renameInput.readOnly = busy;
   destination.disabled = composerPriority.disabled = busy || !ready;
   retryButton.disabled = busy || refreshing;
+  undoListButton.disabled = busy;
 }
 
 async function request(action, body) {
@@ -368,8 +416,8 @@ function stopSaving() {
   sync();
   flushRefresh();
 }
-function saveError(error) {
-  feedback(error.message, true, !error.status || error.status >= 500);
+function saveError(error, retry = true) {
+  feedback(error.message, true, (!error.status || error.status >= 500) && retry);
 }
 async function mutate(action, input, {animateCompletion = false, animateRestoration = false} = {}) {
   if (busy || sorting || !ready) return null;
@@ -449,11 +497,117 @@ async function saveOrder(ids, moved) {
   }
 }
 
-index.addEventListener('click', event => {
-  const button = event.target.closest('[data-list-id]');
-  if (button && !busy && ready) selectList(button.dataset.listId, event);
+const listActions = installListActions(index, {
+  canAct:() => !busy && ready && activeList === null,
+  openList,
+  deleteList:link => {
+    const list = lists.find(item => item.id === link.dataset.listId);
+    if (!list) return;
+    const {id, name} = list;
+    if (pendingListDeletion?.id !== id || pendingListDeletion.name !== name) pendingListDeletion = {id, name, operation:newId()};
+    void commitListDeletion(pendingListDeletion);
+  },
 });
-back.addEventListener('click', event => selectList(null, event));
+
+function hideListUndo() {
+  clearTimeout(listUndoTimer);
+  undoDeletion = null;
+  listUndo.hidden = true;
+}
+
+function showListUndo(deletion, neighbour) {
+  clearTimeout(listUndoTimer);
+  undoDeletion = deletion;
+  setText(find('[data-list-status]'), 'Liste supprimée.');
+  listUndo.hidden = false;
+  listUndoTimer = setTimeout(() => {
+    const needsFocus = listUndo.contains(document.activeElement);
+    hideListUndo();
+    if (needsFocus) {
+      const target = indexLink(neighbour) ?? indexLink(defaultList.id);
+      target?.focus({preventScroll:true});
+    }
+  }, 6000);
+}
+
+async function commitListDeletion(deletion) {
+  if (busy) return;
+  const {id} = deletion;
+  startSaving();
+  sync();
+  let success = false;
+  try {
+    const reply = await request('delete_list', deletion);
+    const notebook = notebookFromReply(reply);
+    if (notebook.lists.some(list => list.id === id)) throw new Error('La liste est encore présente. Recharge ton carnet.');
+    channel?.postMessage('changed');
+    const link = indexLink(id);
+    const row = link?.parentElement;
+    const neighbour = (row?.nextElementSibling ?? row?.previousElementSibling)?.firstElementChild.dataset.listId;
+    await collapseListRow(link);
+    listActions.close();
+    setNotebook(notebook);
+    pendingListDeletion = null;
+    showListUndo(deletion, neighbour);
+    success = true;
+  } catch (error) {
+    if (error.status === 404 || error.status === 409) {
+      pendingListDeletion = null;
+      try { applyNotebook(await request('list')); } catch { /* Le bouton Réessayer permet de recharger. */ }
+    }
+    saveError(error, () => commitListDeletion(deletion));
+  } finally {
+    stopSaving();
+  }
+  if (activeList === null) {
+    const focus = success ? undoListButton : indexLink(id) ?? newList;
+    focus.focus({preventScroll:true});
+  }
+}
+
+async function restoreDeletedList(deletion) {
+  if (!deletion || busy) return;
+  const {id, operation} = deletion;
+  startSaving();
+  sync();
+  let success = false;
+  try {
+    const reply = await request('restore_list', {operation});
+    const notebook = notebookFromReply(reply);
+    if (!notebook.lists.some(list => list.id === id)) throw new Error('La liste n’est pas disponible. Recharge ton carnet.');
+    setNotebook(notebook);
+    channel?.postMessage('changed');
+    success = true;
+  } catch (error) {
+    if (error.status === 404) hideListUndo();
+    saveError(error, () => restoreDeletedList(deletion));
+  } finally {
+    stopSaving();
+  }
+  if (success) {
+    hideListUndo();
+    feedback('Liste restaurée.');
+    const link = indexLink(id);
+    if (activeList === null) {
+      animateRestoredList(link);
+      link?.focus({preventScroll:true});
+    }
+  } else if (activeList === null) {
+    (undoDeletion ? undoListButton : newList).focus({preventScroll:true});
+  }
+}
+undoListButton.addEventListener('click', () => restoreDeletedList(undoDeletion));
+let backEvent;
+back.addEventListener('click', event => {
+  if (backEvent) return;
+  backEvent = event;
+  history.back();
+});
+window.addEventListener('popstate', () => {
+  const event = backEvent;
+  backEvent = undefined;
+  if (ready) restoreList(event);
+});
 newList.addEventListener('click', () => toggleForm(listForm, newList, listInput, listForm.hidden));
 newTask.addEventListener('click', () => {
   closeRename();
@@ -511,7 +665,7 @@ listForm.addEventListener('submit', async event => {
   } finally {
     stopSaving();
   }
-  if (saved) selectList(saved.id);
+  if (saved) openList(saved.id);
   else listInput.focus();
 });
 
@@ -629,7 +783,7 @@ listPage.addEventListener('change', async event => {
   }
 });
 
-retryButton.addEventListener('click', () => refresh(true));
+retryButton.addEventListener('click', () => retryWork ? retryWork() : refresh(true));
 const refreshWhenVisible = () => {
   if (!document.hidden && ready && Date.now() - lastRefresh > 15000) void refresh();
 };
@@ -638,3 +792,4 @@ window.addEventListener('focus', refreshWhenVisible);
 channel?.addEventListener('message', event => { if (event.data === 'changed') void refresh(); });
 sync();
 await refresh(true);
+if (ready) restoreList();

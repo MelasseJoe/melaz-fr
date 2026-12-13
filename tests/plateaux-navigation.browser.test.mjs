@@ -69,18 +69,25 @@ try {
   assert.equal(await page.locator('[data-back]').evaluate(el => el === document.activeElement),true);
   assert.equal(s.calls.length,0);
   await page.locator('[data-back]').click();
+  await page.locator('.p-navigation-layer').waitFor();
   assert.equal(await page.locator('.p-navigation-layer > span').count(),2);
   await settle(page);
   assert.equal(await page.locator(`[data-index] [data-list-id="${maison}"]`).evaluate(el => el === document.activeElement),true);
   // Retour immédiat pendant l’ouverture : aucun titre invisible ou calque persistant.
   await open(page); await page.locator('[data-back]').click(); await settle(page);
+  await page.locator('[data-home]').waitFor();
   assert.equal(await page.locator('[data-home]').isVisible(),true);
   assert.equal(await page.locator('[data-home] .p-list-name').evaluateAll(items => items.every(el => getComputedStyle(el).visibility === 'visible')),true);
   // Navigation clavier instantanée, focus conservé.
   await page.locator(`[data-index] [data-list-id="${maison}"]`).focus(); await page.keyboard.press('Enter');
   assert.equal(await page.locator('.p-navigation-layer').count(),0);
   await page.keyboard.press('Enter');
-  assert.equal(await page.locator('[data-home]').isVisible(),true);
+  await page.locator('[data-home]').waitFor();
+  await page.goForward();
+  await page.locator('[data-list-page]').waitFor();
+  assert.equal(await page.locator('#p-list-title').textContent(),'Maison');
+  await page.goBack();
+  await page.locator('[data-home]').waitFor();
   // Renommer et ajouter immédiatement après navigation reste possible.
   await open(page); await page.locator('[data-rename]').click();
   assert.equal(await page.locator('.p-navigation-layer').count(),0);
@@ -97,6 +104,20 @@ try {
   assert.deepEqual(s.calls.map(call=>call.action),['rename_list','create']);
   assert.deepEqual(s.errors,[]); await s.context.close();
   console.log('PASS : titre continu aller/retour, interruption, focus, clavier, renommage, ajout, vue globale et absence d’appels API de navigation.');
+  const touch = await setup({hasTouch:true,isMobile:true});
+  const touchList = touch.page.locator(`[data-index] [data-list-id="${maison}"]`);
+  const documentStart = await touch.page.evaluate(() => performance.timeOrigin);
+  await touchList.tap();
+  await settle(touch.page);
+  await touch.page.goBack();
+  await touchList.waitFor();
+  assert.equal(await touch.page.locator('.p-navigation-layer').count(),0);
+  assert.equal(await touch.page.evaluate(() => performance.timeOrigin),documentStart);
+  assert.equal(await touchList.evaluate(el => el === document.activeElement),true);
+  assert.deepEqual(touch.calls,[]);
+  assert.deepEqual(touch.errors,[]);
+  await touch.context.close();
+  console.log('PASS : retour tactile via l’historique, sans animation ajoutée et dans le même document.');
   for (const reducedMotion of ['reduce','no-preference']) {
     const s = await setup({viewport:{width:320,height:700},reducedMotion,hasTouch:true,isMobile:true});
     await s.page.locator(`[data-index] [data-list-id="${long}"]`).tap();

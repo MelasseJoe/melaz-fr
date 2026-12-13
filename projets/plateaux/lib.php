@@ -49,6 +49,26 @@ final class Tasks
     private const DEFAULT_LIST_ROW = '00000000000000000000000000000000';
 
     public function __construct(private \PDO $db) {}
+    private function transaction(callable $work): mixed
+    {
+        $this->db->beginTransaction();
+        try {
+            $result = $work();
+            $this->db->commit();
+            return $result;
+        } catch (\Throwable $error) {
+            if ($this->db->inTransaction()) $this->db->rollBack();
+            throw $error;
+        }
+    }
+    private function writeLock(): string
+    {
+        return $this->db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite' ? '' : ' FOR UPDATE';
+    }
+    public function notebook(int $user): array
+    {
+        return $this->transaction(fn() => ['tasks' => $this->all($user)] + $this->listCatalog($user));
+    }
     private function publicTask(array $row): array
     {
         return ['id' => $row['id'], 'title' => $row['title'], 'priority' => $row['priority'], 'done' => (bool) $row['completed'], 'revision' => (int) $row['revision'], 'createdAt' => $row['created_at'], 'listId' => $row['list_id'], 'position' => (int) $row['position']];
@@ -111,17 +131,87 @@ final class Tasks
         if (($this->findList($user, $id)['name'] ?? null) === $name) return $result;
         throw $conflict;
     }
-    private function findList(int $user, string $id): array|false
+    public function removeList(int $user, array $input): void
     {
-        $query = $this->db->prepare('SELECT id, name FROM todo_lists WHERE user_id = ? AND id = ?');
+        $id = id($input['id'] ?? null);
+        $operation = id($input['operation'] ?? null);
+        if ($id === self::DEFAULT_LIST_ROW) throw new TaskError('La liste par défaut ne peut pas être supprimée.', 422, 'invalid_input');
+
+        $this->transaction(function () use ($user, $id, $operation, $input) {
+            $now = time();
+            $this->db->prepare('DELETE FROM todo_list_deletions WHERE user_id = ? AND expires_at <= ?')->execute([$user, $now]);
+            $previous = $this->findListDeletion($user, $operation);
+            if ($previous) {
+                if ($previous['list_id'] === $id && $previous['snapshot'] !== null) return;
+                throw new TaskError('Cette suppression a déjà été annulée ou utilisée.', 409, 'conflict');
+            }
+
+            $query = $this->db->prepare('SELECT name, created_at FROM todo_lists WHERE user_id = ? AND id = ?' . $this->writeLock());
+            $query->execute([$user, $id]);
+            $list = $query->fetch(\PDO::FETCH_ASSOC);
+            if (!$list) throw new TaskError('Cette liste n’est plus disponible.', 404, 'not_found');
+            if ($list['name'] !== ($input['name'] ?? null)) {
+                throw new TaskError('Le nom de la liste a changé. Vérifie-le avant de réessayer.', 409, 'conflict');
+            }
+
+            $query = $this->db->prepare('SELECT id, priority, position FROM todo_tasks WHERE user_id = ? AND list_id = ? AND deleted_at IS NULL ORDER BY position, created_at, id' . $this->writeLock());
+            $query->execute([$user, $id]);
+            $moved = $query->fetchAll(\PDO::FETCH_ASSOC);
+            $positions = [];
+            $move = $this->db->prepare('UPDATE todo_tasks SET list_id = NULL, position = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ?');
+            foreach ($moved as $task) {
+                $priority = $task['priority'];
+                $positions[$priority] ??= $this->nextPosition($user, null, $priority);
+                $move->execute([$positions[$priority]++, $user, $task['id']]);
+            }
+            $snapshot = json_encode(['list' => $list, 'tasks' => $moved], JSON_THROW_ON_ERROR);
+            $this->db->prepare('INSERT INTO todo_list_deletions (user_id, operation_id, list_id, snapshot, expires_at) VALUES (?, ?, ?, ?, ?)')
+                ->execute([$user, $operation, $id, $snapshot, $now + 86400]);
+            $this->db->prepare('DELETE FROM todo_lists WHERE user_id = ? AND id = ?')->execute([$user, $id]);
+        });
+    }
+    public function restoreList(int $user, array $input): void
+    {
+        $operation = id($input['operation'] ?? null);
+        $this->transaction(function () use ($user, $operation) {
+            $removed = $this->findListDeletion($user, $operation);
+            if (!$removed || (int) $removed['expires_at'] <= time()) {
+                throw new TaskError('Cette suppression ne peut plus être annulée.', 404, 'not_found');
+            }
+            if ($removed['snapshot'] === null) return;
+            $id = $removed['list_id'];
+            $snapshot = json_decode($removed['snapshot'], true, 8, JSON_THROW_ON_ERROR);
+            try {
+                $this->db->prepare('INSERT INTO todo_lists (user_id, id, name, created_at) VALUES (?, ?, ?, ?)')
+                    ->execute([$user, $id, $snapshot['list']['name'], $snapshot['list']['created_at']]);
+            } catch (\PDOException $error) {
+                if ($error->getCode() !== '23000' || !in_array((int) ($error->errorInfo[1] ?? 0), [19, 1062, 2067], true)) throw $error;
+                throw new TaskError('Une liste porte déjà ce nom. Renomme-la avant de réessayer.', 409, 'list_name_taken');
+            }
+            $move = $this->db->prepare('UPDATE todo_tasks SET list_id = ?, position = ?, revision = revision + 1, updated_at = CURRENT_TIMESTAMP WHERE user_id = ? AND id = ? AND list_id IS NULL AND deleted_at IS NULL');
+            foreach ($snapshot['tasks'] as $task) {
+                $move->execute([$id, $task['position'], $user, $task['id']]);
+            }
+            $this->db->prepare('UPDATE todo_list_deletions SET snapshot = NULL WHERE user_id = ? AND operation_id = ?')->execute([$user, $operation]);
+        });
+    }
+    private function findListDeletion(int $user, string $operation): array|false
+    {
+        $query = $this->db->prepare('SELECT list_id, snapshot, expires_at FROM todo_list_deletions WHERE user_id = ? AND operation_id = ?' . $this->writeLock());
+        $query->execute([$user, $operation]);
+        return $query->fetch(\PDO::FETCH_ASSOC);
+    }
+    private function findList(int $user, string $id, bool $lock = false): array|false
+    {
+        $query = $this->db->prepare('SELECT id, name FROM todo_lists WHERE user_id = ? AND id = ?' . ($lock ? $this->writeLock() : ''));
         $query->execute([$user, $id]);
         return $query->fetch(\PDO::FETCH_ASSOC);
     }
-    private function listId(int $user, mixed $value): ?string
+    private function listId(int $user, mixed $value, bool $lock = false): ?string
     {
         if ($value === null) return null;
         $id = id($value);
-        if ($id === self::DEFAULT_LIST_ROW || !$this->findList($user, $id)) throw new TaskError('Cette liste n’est plus disponible.', 404, 'not_found');
+        if ($id === self::DEFAULT_LIST_ROW || !$this->findList($user, $id, $lock)) throw new TaskError('Cette liste n’est plus disponible.', 404, 'not_found');
         return $id;
     }
     public function all(int $user): array
@@ -141,7 +231,15 @@ final class Tasks
     public function create(int $user, array $input): array
     {
         $id = id($input['id'] ?? null);
-        $values = [$user, $id, title($input['title'] ?? null), priority($input['priority'] ?? 'high'), $this->listId($user, $input['listId'] ?? null)];
+        $name = title($input['title'] ?? null);
+        $priority = priority($input['priority'] ?? 'high');
+        return $this->transaction(function () use ($user, $id, $name, $priority, $input) {
+            return $this->insertTask($user, $id, $name, $priority, $this->listId($user, $input['listId'] ?? null, true));
+        });
+    }
+    private function insertTask(int $user, string $id, string $title, string $priority, ?string $list): array
+    {
+        $values = [$user, $id, $title, $priority, $list];
         // Réutiliser le même identifiant après une coupure ne crée pas un doublon.
         $values[] = $this->nextPosition($user, $values[4], $values[3]);
         $sql = 'INSERT INTO todo_tasks (user_id, id, title, priority, list_id, position) VALUES (?, ?, ?, ?, ?, ?) ';
