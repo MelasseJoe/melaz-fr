@@ -47,6 +47,7 @@ final class Tasks
 {
     // Le nom de la liste par défaut utilise la table existante. Ses tâches gardent list_id = NULL.
     private const DEFAULT_LIST_ROW = '00000000000000000000000000000000';
+    private const LIST_ORDER = 'sort_position IS NULL, sort_position, created_at, id';
 
     public function __construct(private \PDO $db) {}
     private function transaction(callable $work): mixed
@@ -75,7 +76,7 @@ final class Tasks
     }
     public function listCatalog(int $user): array
     {
-        $query = $this->db->prepare('SELECT id, name FROM todo_lists WHERE user_id = ? ORDER BY created_at ASC, id ASC');
+        $query = $this->db->prepare('SELECT id, name FROM todo_lists WHERE user_id = ? ORDER BY ' . self::LIST_ORDER);
         $query->execute([$user]);
         $lists = [];
         $defaultListName = 'Rappels';
@@ -84,6 +85,34 @@ final class Tasks
             else $lists[] = $list;
         }
         return ['lists' => $lists, 'defaultListName' => $defaultListName];
+    }
+    public function reorderLists(int $user, array $input): void
+    {
+        $previous = $input['previous'] ?? null;
+        $order = $input['order'] ?? null;
+        $invalid = new TaskError('L’ordre des listes est invalide.', 422, 'invalid_input');
+        if (!is_array($previous) || !array_is_list($previous) || !is_array($order) || !array_is_list($order)
+            || count($order) < 2 || count($order) > 2500 || count($previous) !== count($order)) {
+            throw $invalid;
+        }
+        $previous = array_map(static fn($value) => id($value), $previous);
+        $order = array_map(static fn($value) => id($value), $order);
+        if (count(array_unique($order)) !== count($order) || array_diff($previous, $order) || array_diff($order, $previous)
+            || in_array(self::DEFAULT_LIST_ROW, $order, true)) {
+            throw $invalid;
+        }
+
+        $this->transaction(function () use ($user, $previous, $order) {
+            $query = $this->db->prepare('SELECT id FROM todo_lists WHERE user_id = ? AND id <> ? ORDER BY ' . self::LIST_ORDER . $this->writeLock());
+            $query->execute([$user, self::DEFAULT_LIST_ROW]);
+            $current = $query->fetchAll(\PDO::FETCH_COLUMN);
+            if ($current === $order) return;
+            if ($current !== $previous) {
+                throw new TaskError('Les listes ont changé sur un autre appareil. Réessaie avec l’ordre actualisé.', 409, 'conflict');
+            }
+            $update = $this->db->prepare('UPDATE todo_lists SET sort_position = ? WHERE user_id = ? AND id = ?');
+            foreach ($order as $position => $id) $update->execute([$position + 1, $user, $id]);
+        });
     }
     public function createList(int $user, array $input): array
     {
@@ -146,7 +175,7 @@ final class Tasks
                 throw new TaskError('Cette suppression a déjà été annulée ou utilisée.', 409, 'conflict');
             }
 
-            $query = $this->db->prepare('SELECT name, created_at FROM todo_lists WHERE user_id = ? AND id = ?' . $this->writeLock());
+            $query = $this->db->prepare('SELECT name, created_at, sort_position FROM todo_lists WHERE user_id = ? AND id = ?' . $this->writeLock());
             $query->execute([$user, $id]);
             $list = $query->fetch(\PDO::FETCH_ASSOC);
             if (!$list) throw new TaskError('Cette liste n’est plus disponible.', 404, 'not_found');
@@ -182,8 +211,8 @@ final class Tasks
             $id = $removed['list_id'];
             $snapshot = json_decode($removed['snapshot'], true, 8, JSON_THROW_ON_ERROR);
             try {
-                $this->db->prepare('INSERT INTO todo_lists (user_id, id, name, created_at) VALUES (?, ?, ?, ?)')
-                    ->execute([$user, $id, $snapshot['list']['name'], $snapshot['list']['created_at']]);
+                $this->db->prepare('INSERT INTO todo_lists (user_id, id, name, created_at, sort_position) VALUES (?, ?, ?, ?, ?)')
+                    ->execute([$user, $id, $snapshot['list']['name'], $snapshot['list']['created_at'], $snapshot['list']['sort_position'] ?? null]);
             } catch (\PDOException $error) {
                 if ($error->getCode() !== '23000' || !in_array((int) ($error->errorInfo[1] ?? 0), [19, 1062, 2067], true)) throw $error;
                 throw new TaskError('Une liste porte déjà ce nom. Renomme-la avant de réessayer.', 409, 'list_name_taken');

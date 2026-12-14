@@ -10,7 +10,8 @@ const project = fileURLToPath(new URL('../', import.meta.url));
 const browser = await chromium.launch({headless:true, ...(process.env.BROWSER_EXECUTABLE ? {executablePath:process.env.BROWSER_EXECUTABLE} : {})});
 const ids = ['a','b','c','d','e','f','1','2'].map(c => c.repeat(32));
 const listId = '9'.repeat(32);
-const initial = () => ids.map((id,i) => ({id, title:i === 0 ? 'Préparer un dossier avec un titre suffisamment long pour occuper plusieurs lignes sur un téléphone et vérifier le déplacement des tâches de hauteurs différentes' : ['','Dentiste','Envoyer les documents','Réserver le train','Relire les notes','Trier les photos','Déjà terminée','Tâche dans une autre liste'][i], priority:i < 3 || i === 7 ? 'high' : i < 5 ? 'normal' : 'low', done:i === 6, revision:1, position:i + 1, createdAt:'2026-12-02 10:00:00', listId:i === 7 ? listId : null}));
+const mainListId = '8'.repeat(32);
+const initial = () => ids.map((id,i) => ({id, title:i === 0 ? 'Préparer un dossier avec un titre suffisamment long pour occuper plusieurs lignes sur un téléphone et vérifier le déplacement des tâches de hauteurs différentes' : ['','Dentiste','Envoyer les documents','Réserver le train','Relire les notes','Trier les photos','Déjà terminée','Tâche dans une autre liste'][i], priority:i < 3 || i === 7 ? 'high' : i < 5 ? 'normal' : 'low', done:i === 6, revision:1, position:i + 1, createdAt:'2026-12-02 10:00:00', listId:i === 7 ? listId : mainListId}));
 async function setup(options = {}) {
  const context = await browser.newContext({viewport:{width:390,height:844}, ...options});
  const page = await context.newPage();
@@ -21,7 +22,7 @@ async function setup(options = {}) {
    const url = new URL(route.request().url());
    if (url.pathname.endsWith('/api.php')) {
      const action = url.searchParams.get('action') || 'list';
-     if (action === 'list') return route.fulfill({json:{tasks,lists:[{id:listId,name:'Maison'}]}});
+     if (action === 'list') return route.fulfill({json:{tasks,lists:[{id:mainListId,name:'À faire'},{id:listId,name:'Maison'}]}});
      const input = route.request().postDataJSON();
      calls.push({action,input});
      if (action === 'reorder') {
@@ -45,7 +46,7 @@ async function setup(options = {}) {
    catch { return route.fulfill({status:404,body:''}); }
  });
  await page.goto('http://plateaux.test/projets/plateaux/');
- await page.locator('[data-list-id=rappels]').click();
+ await page.locator(`[data-list-id="${mainListId}"]`).click();
  const order = () => page.locator('[data-tasks] > .p-row').evaluateAll(rows => rows.map(row => row.dataset.task));
  const text = id => page.locator(`[data-list-page] [data-task="${id}"] [data-reorder]`);
  const hold = async id => {
@@ -90,12 +91,12 @@ try {
  assert.equal(await page.locator('.p-drag-layer').count(),0);assert.deepEqual(await s.order(),before);assert.equal(s.calls.length,0);
  const normalTop = (await page.locator(`[data-task="${ids[3]}"]`).boundingBox()).y;
  await s.hold(ids[0]);
- await page.mouse.move(160,750,{steps:10});
+ await page.mouse.move(160,750);
  assert.deepEqual((await s.order()).slice(0,3),[ids[1],ids[2],ids[0]]);
  assert.equal((await page.locator(`[data-task="${ids[3]}"]`).boundingBox()).y,normalTop);
  assert.ok(await page.locator('[data-tasks] .p-row-main').evaluateAll(items=>items.some(item=>item.getAnimations().length>0)));
  await page.mouse.up();await page.getByText('Ordre des tâches enregistré.',{exact:true}).waitFor();
- assert.equal(s.calls[0].action,'reorder');assert.equal(s.calls[0].input.listId,null);assert.equal(s.calls[0].input.priority,'high');assert.equal(s.calls[0].input.tasks.length,3);
+ assert.equal(s.calls[0].action,'reorder');assert.equal(s.calls[0].input.listId,mainListId);assert.equal(s.calls[0].input.priority,'high');assert.equal(s.calls[0].input.tasks.length,3);
  await page.reload();
  await page.locator('[data-tasks] > .p-row').first().waitFor();
  assert.deepEqual((await s.order()).slice(0,3),[ids[1],ids[2],ids[0]]);

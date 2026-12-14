@@ -11,14 +11,13 @@ test('les anciennes tâches et les nouvelles listes gardent leurs priorités et 
  const list = {id:'b'.repeat(32),name:'Maison'};
  const other = {...legacy,id:'c'.repeat(32),title:'Nouvelle tâche',priority:'low',done:false,listId:list.id};
  const notebook = notebookFromReply({tasks:[legacy, other],lists:[list]});
- assert.deepEqual(notebook.lists.map(entry => entry.name), ['Rappels', 'Maison']);
- assert.deepEqual(tasksInList(notebook.tasks, 'rappels'), [{...legacy,listId:null}]);
+ assert.deepEqual(notebook.lists, [list]);
+ assert.deepEqual(tasksInList(notebook.tasks, null), [{...legacy,listId:null}]);
  assert.deepEqual(tasksInList(notebook.tasks, list.id), [other]);
  assert.equal(tasksInList(notebook.tasks, 'all').length, 2);
  assert.throws(() => notebookFromReply({tasks:[other],lists:[]}));
- const renamed = notebookFromReply({tasks:[legacy, other],lists:[list],defaultListName:'À faire'});
- assert.deepEqual(renamed.lists[0], {id:'rappels',name:'À faire'});
- assert.deepEqual(tasksInList(renamed.tasks, 'rappels'), [{...legacy,listId:null}]);
+ const withLegacyName = notebookFromReply({tasks:[legacy, other],lists:[list],defaultListName:'À faire'});
+ assert.deepEqual(withLegacyName, notebook);
 });
 test('une réponse incohérente ne remplace pas la liste',()=>{
  const task={id:'a'.repeat(32),title:'Test',priority:'high',done:false,revision:1,createdAt:'2026-11-17 12:00:00'};

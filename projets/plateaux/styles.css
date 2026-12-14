@@ -107,8 +107,29 @@ body {
 .p-main .p-secondary { color: var(--accent); }
 .p-main button:active:not(:disabled) { background: var(--wash); }
 .p-main .p-primary:active:not(:disabled) { background: var(--accent); opacity: .82; }
-.p-home-heading { padding: 10px 2px 23px; }
+.p-home-heading { position: relative; padding: 10px 2px 23px; }
 .p-home-heading p { margin-bottom: 5px; color: var(--muted); font-size: 14px; }
+.p-main .p-list-order {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 1px solid var(--muted);
+  border-radius: 12px;
+  background-color: var(--sheet);
+  background-clip: padding-box;
+  transition: border-radius 180ms ease, border-width 180ms ease;
+}
+.p-main .p-list-order.p-primary,
+.p-main .p-list-order.p-primary:active:not(:disabled) {
+  border: 3px solid transparent;
+  border-radius: 50%;
+  background-color: #315c39;
+  color: #fff;
+}
+.p-main .p-list-order svg { width: 21px; height: 21px; }
 .p-index:not(:empty), .p-tasks {
   border: 1px solid var(--hair);
   border-radius: 11px;
@@ -147,7 +168,26 @@ body {
   max-width: calc(100% - var(--list-delete-width));
 }
 .p-list-link[aria-controls] .p-list-count { margin-inline-start: auto; }
+.p-main .p-list-link.p-list-hold-reveal { transition-duration: 180ms; }
+.p-main .p-list-link[aria-expanded=true]:not(.p-list-hold-reveal),
 .p-main .p-list-link.p-list-dragging { transition: none; }
+.p-main .p-list-handle {
+  position: absolute;
+  z-index: 2;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 34px;
+  padding: 0;
+  touch-action: none;
+  cursor: grab;
+  color: var(--accent);
+}
+.p-list-handle:focus-visible { outline-offset: -3px; }
+.p-index-row:has(.p-list-handle:not([hidden])) .p-list-link { padding-inline-start: 31.25px; }
+.p-index-row[data-reorderable=true] { touch-action: none; cursor: grab; }
+.p-index-row[data-reorderable=true] .p-list-link { pointer-events: none; }
+.p-index-row.p-drag-source { opacity: 0; }
+.p-drag-layer .p-index-row { border: 0; border-radius: inherit; }
 .p-app {
   --list-delete-width: 112px;
   --list-delete-fill: light-dark(#913f38, #f0bdb2);
@@ -194,7 +234,7 @@ body {
   from { opacity: 0; transform: translateY(9px) scale(.98); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .p-main .p-list-link[aria-controls], .p-main .p-list-delete, .p-list-undo:not([hidden]) {
+  .p-main .p-list-order, .p-main .p-list-link[aria-controls], .p-main .p-list-delete, .p-list-undo:not([hidden]) {
     transition: none;
     animation: none;
   }
@@ -344,7 +384,7 @@ body {
 .p-feedback .p-message { flex: 1 1 150px; }
 .p-message[data-error=true] { color: var(--danger); }
 @media (hover: hover) and (pointer: fine) {
-  .p-main button:not(.p-primary):not(.p-task-text):hover:not(:disabled):where(:not(.p-list-delete)) { background: var(--wash); }
+  .p-main button:not(.p-primary):not(.p-task-text):hover:not(:disabled):where(:not(.p-list-delete, .p-list-handle)) { background: var(--wash); }
   .p-main .p-primary:hover:not(:disabled) { opacity: .88; }
   .p-hub:hover { text-decoration: underline; text-underline-offset: 3px; }
 }

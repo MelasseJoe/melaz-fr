@@ -13,27 +13,33 @@ const tasksBefore = [{
   position: 1, revision: 1, done: false, createdAt: '2026-12-13 12:00:00',
 }];
 const testList = { id: listId, name: 'Week-end' };
+const otherList = { id: 'c'.repeat(32), name: 'Vacances' };
 
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 760 }, hasTouch: true, colorScheme: 'light' });
-  const errors = [], writes = [];
-  let lists = [testList], tasks = tasksBefore, lostResponse = true;
+  const errors = [], writes = [], orderWrites = [];
+  let lists = [testList, otherList], tasks = tasksBefore, lostResponse = true;
   page.on('pageerror', error => errors.push(error.message));
   await page.route('http://plateaux.test/**', async route => {
     const url = new URL(route.request().url());
     if (url.pathname.endsWith('/api.php')) {
       const action = url.searchParams.get('action');
       const body = route.request().postDataJSON();
-      if (body) writes.push({ action, body });
-      if (action === 'delete_list') {
-        lists = [];
+      if (action === 'reorder_lists') {
+        orderWrites.push(body);
+        assert.deepEqual(body.previous, lists.map(list => list.id));
+        lists = body.order.map(id => lists.find(list => list.id === id));
+      } else if (action === 'delete_list') {
+        writes.push({ action, body });
+        lists = lists.filter(list => list.id !== body.id);
         tasks = tasks.map(task => ({ ...task, listId: null, revision: 2 }));
         if (lostResponse) {
           lostResponse = false;
           return route.abort();
         }
       } else if (action === 'restore_list') {
-        lists = [testList];
+        writes.push({ action, body });
+        lists = [testList, otherList];
         tasks = tasksBefore.map(task => ({ ...task, revision: 3 }));
       } else if (action !== 'list') {
         throw new Error('Action inattendue : ' + action);
@@ -65,7 +71,11 @@ try {
   await page.locator('[data-back]').tap();
   await list.waitFor();
   await page.locator('.p-navigation-layer').waitFor({ state: 'hidden' });
-  assert.equal(await page.locator('[data-list-id=rappels], [data-list-id=all]').evaluateAll(items => items.every(item => !item.hasAttribute('aria-controls'))), true);
+  assert.deepEqual(await page.locator('[data-index] [data-list-id]').evaluateAll(items => items.map(item => item.dataset.listId)), [
+    listId, otherList.id, 'all',
+  ]);
+  const allTasks = page.locator('[data-list-id=all]');
+  assert.equal(await allTasks.getAttribute('aria-controls'), null);
 
   const cdp = await page.context().newCDPSession(page);
   const contact = (type, x, y) => cdp.send('Input.dispatchTouchEvent', {
@@ -73,11 +83,17 @@ try {
   });
   let box = await list.boundingBox();
   const titleBox = await title.boundingBox();
+  await list.evaluate(link => {
+    link.addEventListener('transitionrun', event => {
+      if (event.propertyName === '--p-list-reveal') link.dataset.holdAnimated = 'true';
+    }, {once: true});
+  });
   await contact('touchStart', box.x + box.width - 38, box.y + 22);
   await deleteAction.waitFor();
   await settleList();
   await contact('touchEnd');
   assert.equal(await list.getAttribute('aria-expanded'), 'true');
+  assert.equal(await list.getAttribute('data-hold-animated'), 'true');
   assert.deepEqual(await title.boundingBox(), titleBox);
   assert.equal(writes.length, 0);
   await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
@@ -94,14 +110,21 @@ try {
   box = await list.boundingBox();
   await contact('touchStart', box.x + 155, box.y + 22);
   await contact('touchMove', box.x + 145, box.y + 22);
-  await contact('touchMove', box.x + 88, box.y + 22);
+  await contact('touchMove', box.x + 110, box.y + 22);
   await page.waitForFunction(id => {
     const link = document.querySelector('[data-list-id="' + id + '"]');
-    return getComputedStyle(link).getPropertyValue('--p-list-reveal').trim() === '67px';
+    return getComputedStyle(link).getPropertyValue('--p-list-reveal').trim() === '45px';
   }, listId, { timeout: 1500 });
   assert.deepEqual(await title.boundingBox(), titleBox);
+  await list.evaluate(link => {
+    const action = link.nextElementSibling;
+    document.addEventListener('pointerup', () => {
+      const {x, y, width, height} = action.getBoundingClientRect();
+      action.dataset.hittableOnRelease = String(document.elementFromPoint(x + width / 2, y + height / 2) === action);
+    }, {once: true});
+  });
   await contact('touchEnd');
-  await settleList();
+  assert.equal(await deleteAction.getAttribute('data-hittable-on-release'), 'true');
   assert.deepEqual(await title.boundingBox(), titleBox);
   await deleteAction.tap();
   await page.getByRole('alert').getByText(/connexion a été interrompue/).waitFor();
@@ -115,15 +138,62 @@ try {
   await page.getByRole('button', { name: 'Réessayer' }).click();
   await undo.waitFor();
   assert.equal(await list.count(), 0);
+  assert.equal(await page.locator(`[data-list-id="${otherList.id}"]`).count(), 1);
   assert.equal(writes[0].body.operation, writes[1].body.operation);
-  assert.match(await page.locator('[data-list-id=rappels]').getAttribute('aria-label'), /1 tâche à faire/);
+  await allTasks.tap();
+  await page.getByRole('heading', { name: 'Toutes les tâches' }).waitFor();
+  const movedTask = page.locator(`[data-task="${tasksBefore[0].id}"]`);
+  assert.equal(await movedTask.locator('[data-task-title]').textContent(), tasksBefore[0].title);
+  assert.equal(await movedTask.locator('.p-origin').isVisible(), false);
+  await page.locator('[data-back]').tap();
 
   await undo.click();
   await list.waitFor();
   assert.deepEqual(writes.map(write => write.action), ['delete_list', 'delete_list', 'restore_list']);
   assert.equal(writes[2].body.operation, writes[1].body.operation);
-  assert.match(await page.locator('[data-list-id=rappels]').getAttribute('aria-label'), /0 tâches à faire/);
+  assert.match(await list.getAttribute('aria-label'), /1 tâche à faire/);
   assert.equal(await list.evaluate(button => button === document.activeElement), true);
+
+  const reorderButton = page.getByRole('button', { name: 'Réorganiser les listes' });
+  const validateOrder = page.getByRole('button', { name: 'Valider l’ordre des listes' });
+  const handle = page.getByRole('button', { name: 'Déplacer « Week-end »' });
+  const other = page.locator(`[data-list-id="${otherList.id}"]`);
+  const indexOrder = () => page.locator('[data-index] [data-list-id]').evaluateAll(items => items.map(item => item.dataset.listId));
+
+  await reorderButton.tap();
+  assert.equal(await page.locator('[data-index] [data-reorder]:visible').count(), 2);
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme });
+    assert.equal(await validateOrder.locator('[data-list-save-icon]').evaluate(icon => getComputedStyle(icon).stroke), 'rgb(255, 255, 255)');
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await handle.hover();
+  assert.equal(await handle.evaluate(button => getComputedStyle(button).backgroundColor), 'rgba(0, 0, 0, 0)');
+  await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  const firstRow = await list.boundingBox();
+  const secondRow = await other.boundingBox();
+  const rightEdge = firstRow.x + firstRow.width - 12;
+  await contact('touchStart', rightEdge, firstRow.y + firstRow.height / 2);
+  await contact('touchMove', rightEdge, secondRow.y + secondRow.height / 2);
+  await contact('touchEnd');
+  assert.deepEqual(await indexOrder(), [otherList.id, listId, 'all']);
+  assert.equal(orderWrites.length, 0);
+  await validateOrder.tap();
+  await reorderButton.waitFor();
+  assert.deepEqual(orderWrites, [{ previous: [listId, otherList.id], order: [otherList.id, listId] }]);
+  assert.equal(await page.getByText('Ordre des listes enregistré.', { exact: true }).count(), 0);
+  await page.reload();
+  await reorderButton.tap();
+  assert.deepEqual(await indexOrder(), [otherList.id, listId, 'all']);
+  await handle.focus();
+  await page.keyboard.press('Space');
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('Enter');
+  await validateOrder.tap();
+  await reorderButton.waitFor();
+  assert.deepEqual(await indexOrder(), [listId, otherList.id, 'all']);
+  assert.equal(orderWrites.length, 2);
 
   await page.setViewportSize({ width: 320, height: 310 });
   await list.evaluate(element => Promise.all(element.parentElement.getAnimations().map(animation => animation.finished)));
@@ -142,6 +212,7 @@ try {
   await list.focus();
   await page.keyboard.press('ArrowLeft');
   assert.equal(await list.evaluate(button => button.getAnimations().length), 0);
+  assert.equal(await deleteAction.evaluate(button => button === document.activeElement), true);
   await page.clock.install();
   await page.keyboard.press('Enter');
   await undo.waitFor();
@@ -153,7 +224,7 @@ try {
   assert.equal(await list.count(), 0);
   assert.equal(writes.length, 4);
   assert.deepEqual(errors, []);
-  console.log('PASS : titre fixe, survol rouge, gestes tactiles, suppression directe, annulation et expiration du bandeau.');
+  console.log('PASS : appui long animé, suppression directe, annulation et ordre des listes enregistré au tactile et au clavier.');
 } finally {
   await browser.close();
 }

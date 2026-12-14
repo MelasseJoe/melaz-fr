@@ -20,8 +20,8 @@
   <link rel="stylesheet" href="../../assets/auth/session.css?v=20261113-alignment-1">
   <script defer src="../../assets/auth/session.js?v=20261102-remember-1"></script>
   <link rel="preload" href="assets/instrument-serif.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="styles.css?v=20261213-suppression-listes-3">
-  <script type="module" src="app.mjs?v=20261213-suppression-listes-2"></script>
+  <link rel="stylesheet" href="styles.css?v=20261214-ordre-listes-8">
+  <script type="module" src="app.mjs?v=20261214-ordre-listes-3"></script>
 </head>
 <body class="plateaux-page">
   <div id="plateaux" class="p-app">
@@ -34,9 +34,16 @@
         <header class="p-home-heading">
           <p>À tête reposée</p>
           <h1 id="p-home-title">Mes listes</h1>
+          <button type="button" class="p-secondary p-list-order" data-list-order
+            aria-label="Réorganiser les listes" title="Réorganiser les listes" aria-controls="p-list-index" hidden>
+            <svg aria-hidden="true" viewBox="0 0 24 24" data-list-order-icon><path d="M7 6h13M7 12h13M7 18h13M4 6h.01M4 12h.01M4 18h.01"/></svg>
+            <svg aria-hidden="true" viewBox="0 0 24 24" data-list-save-icon hidden><use href="assets/icons.svg#check"></use></svg>
+          </button>
         </header>
-        <nav class="p-index" data-index aria-label="Mes listes"></nav>
+        <nav class="p-index" id="p-list-index" data-index aria-label="Mes listes"></nav>
         <p class="p-sr-only" id="p-list-actions-hint">Pour afficher l’action Supprimer, maintiens la liste, glisse-la vers la gauche ou appuie sur la flèche gauche au clavier.</p>
+        <p class="p-sr-only" id="p-list-order-hint">Saisis la ligne à déplacer. Au clavier, appuie sur Espace, utilise les flèches, puis appuie de nouveau sur Espace pour poser la liste.</p>
+        <p class="p-sr-only" data-list-order-status role="status"></p>
         <button class="p-secondary p-new-list" type="button" data-new-list aria-expanded="false" aria-controls="p-list-form" disabled>
           <svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons.svg#plus"></use></svg>
           Nouvelle liste
@@ -66,7 +73,7 @@
           Mes listes
         </button>
         <header class="p-list-heading">
-          <h1 id="p-list-title">Rappels</h1>
+          <h1 id="p-list-title">Toutes les tâches</h1>
           <form class="p-rename-inline" id="p-rename-form" autocomplete="off" hidden>
             <input id="p-rename-entry" type="text" aria-label="Renommer la liste" maxlength="42" autocomplete="off" enterkeyhint="done" required>
           </form>

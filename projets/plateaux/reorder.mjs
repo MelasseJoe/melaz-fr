@@ -1,15 +1,20 @@
 // Appui long : le défilement reste natif tant que le geste n’est pas saisi.
 // La ligne d’origine réserve l’emplacement ; son double suit directement le doigt.
-export function installTaskReorder({container, canStart, onActive, onCommit, announce}) {
+export function installReorder({
+  container, canStart, onActive, onCommit, announce,
+  rowSelector = '.p-row', rowBody = row => row.querySelector('.p-row-main'),
+  rowId = row => row.dataset.task, startOnPress = false, layerPadding = 12,
+  pickupMessage = 'Tâche saisie. Déplace-la dans sa priorité, puis relâche. Échap pour annuler.',
+}) {
   const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
   let pending = null, drag = null, suppressClick = null, scrollFrame = 0;
   const animations = new Map();
   const duration = () => reduced() ? 40 : 210;
   const rows = () => [...container.children];
   const button = row => row.querySelector('[data-reorder]');
-  const body = row => row.querySelector('.p-row-main');
+  const body = rowBody;
   const taskRow = target => {
-    const row = target.closest('.p-row');
+    const row = target.closest(rowSelector);
     return row?.parentElement === container ? row : null;
   };
 
@@ -38,7 +43,7 @@ export function installTaskReorder({container, canStart, onActive, onCommit, ann
   function pick(row, clientY, kind) {
     clearPending();
     if (!canStart() || drag || row.dataset.reorderable !== 'true') return;
-    const group = rows().filter(item => item.dataset.priority === row.dataset.priority);
+    const group = rows().filter(item => item.dataset.reorderable === 'true' && item.dataset.priority === row.dataset.priority);
     if (group.length < 2) return;
     const rect = body(row).getBoundingClientRect();
     const first = body(group[0]).getBoundingClientRect();
@@ -50,11 +55,15 @@ export function installTaskReorder({container, canStart, onActive, onCommit, ann
     layer.inert = true;
     const copy = row.cloneNode(true);
     copy.removeAttribute('data-task');
+    copy.querySelector('[data-list-id]')?.removeAttribute('data-list-id');
     copy.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
     copy.querySelectorAll('[for]').forEach(element => element.removeAttribute('for'));
     layer.append(copy);
     // Étendre le papier autour du contenu, sans déplacer ni comprimer le texte.
-    Object.assign(layer.style, {left:`${rect.left - 12}px`, top:`${rect.top}px`, width:`${rect.width + 24}px`});
+    Object.assign(layer.style, {
+      left:`${rect.left - layerPadding}px`, top:`${rect.top}px`,
+      width:`${rect.width + 2 * layerPadding}px`, paddingInline:`${layerPadding}px`,
+    });
     document.body.append(layer);
     drag = {row, group, order:[...group], anchor:group.at(-1).nextElementSibling, spans, rect, top:first.top, bottom:last.bottom, startY:clientY, clientY, kind, layer, offset:0, scrollY:window.scrollY};
     if (kind === 'keyboard') layer.hidden = true;
@@ -62,7 +71,7 @@ export function installTaskReorder({container, canStart, onActive, onCommit, ann
     button(row).setAttribute('aria-pressed', 'true');
     document.body.classList.add('p-sorting');
     onActive(true);
-    announce('Tâche saisie. Déplace-la dans sa priorité, puis relâche. Échap pour annuler.');
+    announce(pickupMessage);
     if (kind !== 'keyboard') scrollFrame = requestAnimationFrame(autoScroll);
   }
   function arm(row, y, x, kind) {
@@ -127,7 +136,7 @@ export function installTaskReorder({container, canStart, onActive, onCommit, ann
     if (cancel) animateLayout(() => setOrder(current.group, current.anchor));
     const changed = !cancel && current.order.some((row, i) => row !== current.group[i]);
     const target = body(current.row).getBoundingClientRect();
-    suppressClick = {row:current.row, until:Date.now() + 500};
+    if (current.kind !== 'keyboard') suppressClick = {row:current.row, until:Date.now() + 500};
     drag = null;
     current.row.classList.remove('p-drag-source');
     button(current.row).setAttribute('aria-pressed', 'false');
@@ -139,7 +148,7 @@ export function installTaskReorder({container, canStart, onActive, onCommit, ann
     ], {duration:duration(), easing:'cubic-bezier(.2,.8,.2,1)'});
     landing.finished.catch(() => {}).finally(() => current.layer.remove());
     onActive(false);
-    if (changed) onCommit(current.order.map(row => row.dataset.task), {id:current.row.dataset.task, keyboard:current.kind === 'keyboard'});
+    if (changed) onCommit(current.order.map(rowId), {id:rowId(current.row), keyboard:current.kind === 'keyboard'});
     else {
       if (current.kind === 'keyboard') button(current.row).focus({preventScroll:true});
       announce(cancel ? 'Déplacement annulé.' : 'Ordre conservé.');
@@ -148,12 +157,16 @@ export function installTaskReorder({container, canStart, onActive, onCommit, ann
   container.addEventListener('pointerdown', event => {
     if (event.pointerType === 'touch' || event.button !== 0) return;
     const row = taskRow(event.target);
-    if (row) arm(row, event.clientY, event.clientX, 'pointer');
+    if (!row) return;
+    if (!startOnPress) arm(row, event.clientY, event.clientX, 'pointer');
+    else if (!drag) pick(row, event.clientY, 'pointer');
   });
   container.addEventListener('touchstart', event => {
     if (event.touches.length !== 1) { finish(true); return; }
     const row = taskRow(event.target);
-    if (row) arm(row, event.touches[0].clientY, event.touches[0].clientX, 'touch');
+    if (!row) return;
+    if (!startOnPress) arm(row, event.touches[0].clientY, event.touches[0].clientX, 'touch');
+    else if (!drag) pick(row, event.touches[0].clientY, 'touch');
   }, {passive:true});
   window.addEventListener('pointermove', event => {
     if (event.pointerType !== 'touch' && (pending?.kind === 'pointer' || drag?.kind === 'pointer')) move(event.clientY, event.clientX);
@@ -169,18 +182,18 @@ export function installTaskReorder({container, canStart, onActive, onCommit, ann
   window.addEventListener('touchcancel', () => { if (pending?.kind === 'touch' || drag?.kind === 'touch') finish(true); });
   container.addEventListener('contextmenu', event => { if (taskRow(event.target)?.dataset.reorderable === 'true') event.preventDefault(); });
   document.addEventListener('click', event => {
-    if (drag || (suppressClick && Date.now() < suppressClick.until && suppressClick.row.contains(event.target))) {
+    if (drag || (event.detail !== 0 && suppressClick && Date.now() < suppressClick.until && suppressClick.row.contains(event.target))) {
       event.preventDefault();
       event.stopImmediatePropagation();
     }
   }, {capture:true});
   container.addEventListener('keydown', event => {
     const target = event.target.closest('[data-reorder]');
-    if (!target || target.closest('.p-row').dataset.reorderable !== 'true') return;
+    if (!target || taskRow(target)?.dataset.reorderable !== 'true') return;
     if (event.key === ' ' || event.key === 'Enter') {
       event.preventDefault();
       if (drag?.kind === 'keyboard') finish();
-      else if (!drag) pick(target.closest('.p-row'), 0, 'keyboard');
+      else if (!drag) pick(taskRow(target), 0, 'keyboard');
     } else if (drag?.kind === 'keyboard' && ['ArrowUp', 'ArrowDown'].includes(event.key)) {
       event.preventDefault();
       const index = Math.max(0, Math.min(drag.group.length - 1, drag.order.indexOf(drag.row) + (event.key === 'ArrowUp' ? -1 : 1)));

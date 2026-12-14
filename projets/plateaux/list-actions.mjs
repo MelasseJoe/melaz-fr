@@ -9,11 +9,12 @@ export function installListActions(index, {canAct, openList, deleteList}) {
   const actionWidth = parseFloat(getComputedStyle(index).getPropertyValue('--list-delete-width'));
   let revealed = null, gesture = null, suppressed = null, pressedAction = null;
 
-  function setOpen(link, open, focus = false) {
+  function setOpen(link, open, {focus = false, fromHold = false} = {}) {
     const action = deleteButton(link);
     if (!action) return;
     if (open && revealed && revealed !== link) setOpen(revealed, false);
     revealed = open ? link : revealed === link ? null : revealed;
+    link.classList.toggle('p-list-hold-reveal', fromHold);
     link.setAttribute('aria-expanded', String(open));
     action.disabled = !open;
     move(link, open ? -actionWidth : 0);
@@ -50,7 +51,7 @@ export function installListActions(index, {canAct, openList, deleteList}) {
     if (revealed !== link) gesture.timer = setTimeout(() => {
       if (!gesture || !link.isConnected || !canAct()) return;
       gesture.held = true;
-      setOpen(link, true);
+      setOpen(link, true, {fromHold:true});
     }, holdDuration);
   });
 
@@ -101,7 +102,7 @@ export function installListActions(index, {canAct, openList, deleteList}) {
     if (!link || !canAct()) return;
     event.preventDefault();
     // L’appui long tactile suit le temporisateur, y compris si le navigateur émet un menu natif.
-    if (!gesture || (event.pointerType === 'mouse' && event.button === 2)) setOpen(link, true);
+    if (revealed !== link && (!gesture || (event.pointerType === 'mouse' && event.button === 2))) setOpen(link, true);
   });
   index.addEventListener('click', event => {
     if (!canAct()) return;
@@ -125,10 +126,10 @@ export function installListActions(index, {canAct, openList, deleteList}) {
     const link = actionableLink(event.target);
     if (link && (event.key === 'ArrowLeft' || event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey))) {
       event.preventDefault();
-      setOpen(link, true, true);
+      setOpen(link, true, {focus:true});
     } else if (revealed && ['Escape', 'ArrowRight'].includes(event.key)) {
       event.preventDefault();
-      setOpen(revealed, false, true);
+      setOpen(revealed, false, {focus:true});
     }
   });
 

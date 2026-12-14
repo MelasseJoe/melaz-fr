@@ -19,9 +19,9 @@ try {
     $tasks = new Plateaux\Tasks(HubAuth\database());
     if ($method === 'GET' && $action === 'list') respond(200, $tasks->notebook($user['id']));
     if ($method === 'POST') {
-        if (!in_array($action, ['create', 'update', 'delete', 'create_list', 'rename_list', 'delete_list', 'restore_list', 'reorder'], true)) throw new Plateaux\TaskError('Action inconnue.', 404, 'not_found');
+        if (!in_array($action, ['create', 'update', 'delete', 'create_list', 'rename_list', 'delete_list', 'restore_list', 'reorder', 'reorder_lists'], true)) throw new Plateaux\TaskError('Action inconnue.', 404, 'not_found');
         if (!str_starts_with(strtolower($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json')) throw new Plateaux\TaskError('Le contenu doit être du JSON.', 415, 'invalid_input');
-        $limit = $action === 'reorder' ? 262144 : 4096;
+        $limit = in_array($action, ['reorder', 'reorder_lists'], true) ? 262144 : 4096;
         $raw = file_get_contents('php://input', false, null, 0, $limit + 1);
         if ($raw === false || strlen($raw) > $limit) throw new Plateaux\TaskError('La requête est trop volumineuse.', 413, 'invalid_input');
         try { $input = json_decode($raw, true, 8, JSON_THROW_ON_ERROR); }
@@ -29,6 +29,10 @@ try {
         if (!is_array($input) || array_is_list($input)) throw new Plateaux\TaskError('Cette requête est invalide.', 422, 'invalid_input');
         if ($action === 'create_list') respond(201, ['list' => $tasks->createList($user['id'], $input)]);
         if ($action === 'rename_list') respond(200, ['list' => $tasks->renameList($user['id'], $input)]);
+        if ($action === 'reorder_lists') {
+            $tasks->reorderLists($user['id'], $input);
+            respond(200, $tasks->notebook($user['id']));
+        }
         if ($action === 'delete_list' || $action === 'restore_list') {
             if ($action === 'delete_list') $tasks->removeList($user['id'], $input);
             else $tasks->restoreList($user['id'], $input);

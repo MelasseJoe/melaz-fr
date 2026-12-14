@@ -6,7 +6,7 @@ function rejects(callable $call, int $status, string $label): void { try { $call
 $db = new PDO('sqlite::memory:', null, null, [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION]);
 $db->exec('CREATE TABLE todo_tasks (user_id INTEGER, id TEXT, title TEXT, priority TEXT DEFAULT "high", completed INTEGER DEFAULT 0, revision INTEGER DEFAULT 1, created_at TEXT DEFAULT CURRENT_TIMESTAMP, updated_at TEXT DEFAULT CURRENT_TIMESTAMP, deleted_at TEXT DEFAULT NULL, PRIMARY KEY(user_id,id))');
 $db->exec("INSERT INTO todo_tasks (user_id, id, title, priority, completed, revision) VALUES (3, 'dddddddddddddddddddddddddddddddd', 'Ancienne tâche', 'low', 1, 5)");
-$db->exec('CREATE TABLE todo_lists (user_id INTEGER, id TEXT, name TEXT COLLATE NOCASE, created_at TEXT DEFAULT CURRENT_TIMESTAMP, PRIMARY KEY(user_id,id), UNIQUE(user_id,name))');
+$db->exec('CREATE TABLE todo_lists (user_id INTEGER, id TEXT, name TEXT COLLATE NOCASE, created_at TEXT DEFAULT CURRENT_TIMESTAMP, sort_position INTEGER DEFAULT NULL, PRIMARY KEY(user_id,id), UNIQUE(user_id,name))');
 $db->exec('ALTER TABLE todo_tasks ADD COLUMN list_id TEXT DEFAULT NULL');
 $db->exec('ALTER TABLE todo_tasks ADD COLUMN position INTEGER NOT NULL DEFAULT 0');
 $repo = new Plateaux\Tasks($db);
@@ -152,3 +152,18 @@ check(count($repo->listCatalog($owner)['lists']) === 1 && $repo->all($owner) ===
 $repo->restoreList($owner,$emptyDeletion);
 check(count($repo->listCatalog($owner)['lists']) === 2, 'une liste vide peut être restaurée');
 echo "Tests de suppression et de restauration des listes terminés.\n";
+
+$previousOrder = array_column($repo->listCatalog($owner)['lists'], 'id');
+$newOrder = array_reverse($previousOrder);
+$changeOrder = ['previous' => $previousOrder, 'order' => $newOrder];
+$repo->reorderLists($owner, $changeOrder);
+$repo->reorderLists($owner, $changeOrder);
+check(array_column($repo->listCatalog($owner)['lists'], 'id') === $newOrder, 'ordre des listes enregistré et réessai sans effet supplémentaire');
+rejects(fn() => $repo->reorderLists(14, $changeOrder), 409, 'réorganisation d’un autre compte refusée');
+$replacementDeletion = ['id' => $replacement['id'], 'name' => 'Autre liste', 'operation' => str_repeat('5', 32)];
+$repo->removeList($owner, $replacementDeletion);
+$repo->restoreList($owner, $replacementDeletion);
+check(array_column($repo->listCatalog($owner)['lists'], 'id') === $newOrder, 'une liste restaurée retrouve sa place après réorganisation');
+$another = $repo->createList($owner, ['id' => str_repeat('1', 32), 'name' => 'Nouvelle liste']);
+check(array_column($repo->listCatalog($owner)['lists'], 'id') === [...$newOrder, $another['id']], 'une nouvelle liste arrive après les listes réorganisées');
+rejects(fn() => $repo->reorderLists($owner, $changeOrder), 409, 'ordre périmé refusé après un ajout concurrent');

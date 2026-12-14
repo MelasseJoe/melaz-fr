@@ -1,11 +1,11 @@
 import {
   priorities, names, icons, cleanTitle, taskFromReply, tasksFromReply, listFromReply,
-  notebookFromReply, tasksInList, defaultList, allLists, byPriority, newId,
-} from './core.mjs?v=20261202-ordre-1';
-import {installTaskReorder} from './reorder.mjs?v=20261202-ordre-3';
+  notebookFromReply, tasksInList, allLists, byPriority, newId,
+} from './core.mjs?v=20261214-ordre-listes-2';
+import {installReorder} from './reorder.mjs?v=20261214-ordre-listes-2';
 import {taskCompletionFeedback, taskRestorationFeedback} from './completion.mjs?v=20261202-validation-5';
 import {installTitleTransition} from './navigation.mjs?v=20261203-titre-1';
-import {installListActions, collapseListRow, animateRestoredList} from './list-actions.mjs?v=20261213-2';
+import {installListActions, collapseListRow, animateRestoredList} from './list-actions.mjs?v=20261214-appui-1';
 
 const app = document.getElementById('plateaux');
 const find = selector => app.querySelector(selector);
@@ -22,6 +22,7 @@ const destination = taskForm.elements.list;
 const back = find('[data-back]');
 const newTask = find('[data-new-task]');
 const newList = find('[data-new-list]');
+const listOrderButton = find('[data-list-order]');
 const renameButton = find('[data-rename]');
 const renameSave = find('[data-save-rename]');
 const openCount = find('[data-open-count]');
@@ -36,16 +37,18 @@ const rowTemplate = find('[data-row-template]');
 const editorTemplate = find('[data-editor-template]');
 const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('melaz-plateaux') : null;
 const allLabel = 'Toutes les tâches';
+const noListLabel = 'Sans liste';
 const shortNames = {high:'Haute', normal:'Normale', low:'Basse'};
 const titleTransition = installTitleTransition(find('main'));
 
-let tasks = [], lists = [defaultList];
-let activeList = null, lastList = defaultList.id, editorId = null;
+let tasks = [], lists = [];
+let activeList = null, lastList = '', editorId = null;
 let ready = false, busy = false, refreshing = false, refreshQueued = false;
 let epoch = 0, lastRefresh = 0, pendingTask = null, pendingList = null;
 let renameBase = null;
 let sorting = false;
 let pendingListDeletion = null, undoDeletion = null, listUndoTimer;
+let listOrder = null;
 let retryWork = null;
 
 const icon = name => `<svg aria-hidden="true" viewBox="0 0 24 24"><use href="assets/icons.svg#${name}"></use></svg>`;
@@ -68,18 +71,18 @@ find('[data-compose-priority]').append(composerPriority);
 
 function listName(id) {
   if (id === allLists) return allLabel;
-  return lists.find(list => list.id === (id ?? defaultList.id))?.name ?? defaultList.name;
+  return lists.find(list => list.id === id)?.name ?? noListLabel;
 }
 const indexLink = id => index.querySelector(`[data-list-id="${id}"]`);
 
 function setLists(next) {
   if (next.length === lists.length && next.every((list, i) => list.id === lists[i].id && list.name === lists[i].name)) return;
   lists = next;
-  if (!lists.some(list => list.id === lastList)) lastList = defaultList.id;
-  destination.replaceChildren(...lists.map(list => new Option(list.name, list.id)));
+  if (!lists.some(list => list.id === lastList)) lastList = '';
+  destination.replaceChildren(new Option(noListLabel, ''), ...lists.map(list => new Option(list.name, list.id)));
   destination.value = lastList;
 }
-destination.append(new Option(defaultList.name, defaultList.id));
+destination.append(new Option(noListLabel, ''));
 function applyNotebook(reply) {
   setNotebook(notebookFromReply(reply));
 }
@@ -130,6 +133,8 @@ function closeRename() {
 function selectList(id, event) {
   taskReorder.cancel();
   if (id !== null && id !== allLists && !lists.some(list => list.id === id)) return;
+  listReorder.cancel();
+  listOrder = null;
   listActions.close();
   const previous = activeList;
   const indexTitle = listId => index.querySelector(`[data-list-id="${listId}"] .p-list-name`);
@@ -165,7 +170,11 @@ function openList(id, event) {
 }
 
 function restoreList(event) {
-  const id = history.state?.plateauxList;
+  let id = history.state?.plateauxList;
+  if (id === 'rappels') {
+    id = allLists;
+    history.replaceState({plateauxList:id}, '');
+  }
   const next = id === allLists || lists.some(list => list.id === id) ? id : null;
   if (next !== activeList) selectList(next, event);
 }
@@ -176,12 +185,14 @@ function renderIndex() {
   let total = 0;
   for (const task of tasks) {
     if (task.done) continue;
-    const id = task.listId ?? defaultList.id;
+    const id = task.listId;
     counts.set(id, (counts.get(id) ?? 0) + 1);
     total++;
   }
   let previous = null;
-  for (const {id, name} of [...lists, {id:allLists, name:allLabel}]) {
+  const personalById = new Map(lists.map(list => [list.id, list]));
+  const orderedLists = listOrder ? listOrder.map(id => personalById.get(id)) : lists;
+  for (const {id, name} of [...orderedLists, {id:allLists, name:allLabel}]) {
     let row = rows.get(id);
     if (!row) {
       row = document.createElement('div');
@@ -192,7 +203,7 @@ function renderIndex() {
       button.dataset.listId = id;
       button.innerHTML = '<span class="p-list-name"></span><span class="p-list-count"></span><span class="p-list-arrow" aria-hidden="true">›</span>';
       row.append(button);
-      if (id !== defaultList.id && id !== allLists) {
+      if (id !== allLists) {
         const action = document.createElement('button');
         action.type = 'button';
         action.className = 'p-list-delete';
@@ -205,6 +216,14 @@ function renderIndex() {
         button.setAttribute('aria-describedby', 'p-list-actions-hint');
         button.setAttribute('aria-keyshortcuts', 'ArrowLeft Shift+F10');
         row.append(action);
+        const handle = document.createElement('button');
+        handle.type = 'button';
+        handle.className = 'p-list-handle';
+        handle.setAttribute('data-reorder', '');
+        handle.setAttribute('aria-describedby', 'p-list-order-hint');
+        handle.setAttribute('aria-pressed', 'false');
+        handle.innerHTML = '<svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg>';
+        row.append(handle);
       }
     }
     const button = row.firstElementChild;
@@ -214,7 +233,14 @@ function renderIndex() {
     const counter = button.querySelector('.p-list-count');
     setText(counter, ready ? count : '');
     button.setAttribute('aria-label', ready ? `${name}, ${count} tâche${count === 1 ? '' : 's'} à faire` : name);
-    button.disabled = busy || !ready;
+    button.disabled = busy || !ready || listOrder !== null;
+    const handle = row.querySelector('[data-reorder]');
+    if (handle) {
+      handle.hidden = listOrder === null;
+      handle.disabled = busy;
+      handle.setAttribute('aria-label', 'Déplacer « ' + name + ' »');
+      row.dataset.reorderable = String(listOrder !== null && !busy);
+    }
     const next = previous ? previous.nextElementSibling : index.firstElementChild;
     if (row !== next) index.insertBefore(row, next);
     previous = row;
@@ -279,7 +305,7 @@ function renderRows(listTasks) {
     else reorderButton.removeAttribute('aria-describedby');
     setText(row.querySelector('[data-task-title]'), task.title);
     const origin = row.querySelector('.p-origin');
-    origin.hidden = activeList !== allLists;
+    origin.hidden = activeList !== allLists || task.listId === null;
     if (!origin.hidden) setText(origin, listName(task.listId));
     const check = row.querySelector('input[type=checkbox]');
     check.setAttribute('aria-label', (task.done ? 'Rétablir' : 'Terminer') + ' « ' + task.title + ' »');
@@ -316,6 +342,15 @@ function sync() {
   listPage.hidden = atHome;
   if (atHome) {
     renderIndex();
+    const editingOrder = listOrder !== null;
+    const orderLabel = editingOrder ? 'Valider l’ordre des listes' : 'Réorganiser les listes';
+    listOrderButton.hidden = lists.length < 2;
+    listOrderButton.disabled = busy || !ready || refreshing;
+    listOrderButton.classList.toggle('p-primary', editingOrder);
+    listOrderButton.setAttribute('aria-label', orderLabel);
+    listOrderButton.title = orderLabel;
+    find('[data-list-order-icon]').toggleAttribute('hidden', editingOrder);
+    find('[data-list-save-icon]').toggleAttribute('hidden', !editingOrder);
   } else {
     const visible = tasksInList(tasks, activeList);
     const done = visible.filter(task => task.done).length;
@@ -333,7 +368,8 @@ function sync() {
     find('[data-done-empty]').hidden = done > 0;
     renderRows(visible);
   }
-  newList.disabled = newTask.disabled = back.disabled = renameButton.disabled = busy || !ready;
+  newTask.disabled = back.disabled = renameButton.disabled = busy || !ready;
+  newList.disabled = busy || !ready || listOrder !== null;
   renameSave.disabled = busy || !ready;
   for (const form of [listForm, taskForm]) {
     form.querySelectorAll('button').forEach(button => { button.disabled = busy || !ready; });
@@ -341,7 +377,7 @@ function sync() {
   listInput.readOnly = taskInput.readOnly = renameInput.readOnly = busy;
   destination.disabled = composerPriority.disabled = busy || !ready;
   retryButton.disabled = busy || refreshing;
-  undoListButton.disabled = busy;
+  undoListButton.disabled = busy || listOrder !== null;
 }
 
 async function request(action, body) {
@@ -377,15 +413,16 @@ async function request(action, body) {
   return data;
 }
 function flushRefresh() {
-  if (refreshQueued && !busy && !refreshing && !sorting) {
+  if (refreshQueued && !busy && !refreshing && !sorting && listOrder === null) {
     refreshQueued = false;
     void refresh();
   }
 }
 async function refresh(announce = false) {
-  if (busy || refreshing || sorting) { refreshQueued = true; return; }
+  if (busy || refreshing || sorting || listOrder !== null) { refreshQueued = true; return; }
   refreshing = true;
   retryButton.disabled = true;
+  listOrderButton.disabled = true;
   const generation = epoch;
   if (announce) feedback('Ouverture de tes tâches…');
   try {
@@ -400,6 +437,7 @@ async function refresh(announce = false) {
     if (generation === epoch) feedback(error.message, true, true);
   } finally {
     refreshing = false;
+    listOrderButton.disabled = busy || !ready;
     find('main').setAttribute('aria-busy', 'false');
     retryButton.disabled = busy;
     flushRefresh();
@@ -458,7 +496,7 @@ async function mutate(action, input, {animateCompletion = false, animateRestorat
   }
 }
 
-const taskReorder = installTaskReorder({
+const taskReorder = installReorder({
   container:openRows,
   canStart:() => ready && !busy && !refreshing && activeList !== null && activeList !== allLists && editorId === null && taskForm.hidden && renameForm.hidden,
   onActive:active => { sorting = active; if (!active) queueMicrotask(flushRefresh); },
@@ -498,7 +536,7 @@ async function saveOrder(ids, moved) {
 }
 
 const listActions = installListActions(index, {
-  canAct:() => !busy && ready && activeList === null,
+  canAct:() => !busy && ready && activeList === null && listOrder === null,
   openList,
   deleteList:link => {
     const list = lists.find(item => item.id === link.dataset.listId);
@@ -507,6 +545,63 @@ const listActions = installListActions(index, {
     if (pendingListDeletion?.id !== id || pendingListDeletion.name !== name) pendingListDeletion = {id, name, operation:newId()};
     void commitListDeletion(pendingListDeletion);
   },
+});
+
+const listReorder = installReorder({
+  container:index,
+  rowSelector:'.p-index-row',
+  rowBody:row => row,
+  rowId:row => row.firstElementChild.dataset.listId,
+  startOnPress:true,
+  layerPadding:0,
+  pickupMessage:'Liste saisie. Déplace-la, puis relâche. Échap pour annuler.',
+  canStart:() => listOrder !== null && !busy,
+  onActive:active => { listOrderButton.disabled = active; },
+  onCommit:(ids, moved) => {
+    listOrder = ids;
+    const handle = indexLink(moved.id).parentElement.querySelector('[data-reorder]');
+    if (moved.keyboard) handle.focus({preventScroll:true});
+    setText(find('[data-list-order-status]'), `Liste déplacée en position ${ids.indexOf(moved.id) + 1} sur ${ids.length}.`);
+  },
+  announce:text => setText(find('[data-list-order-status]'), text),
+});
+
+listOrderButton.addEventListener('click', async () => {
+  if (busy || refreshing || !ready || lists.length < 2) return;
+  const previous = lists.map(({id}) => id);
+  if (listOrder === null) {
+    listActions.close();
+    listForm.hidden = true;
+    newList.setAttribute('aria-expanded', 'false');
+    feedback();
+    listOrder = previous;
+    sync();
+    return;
+  }
+  const order = listOrder;
+  if (order.every((id, i) => id === previous[i])) {
+    listOrder = null;
+    sync();
+    flushRefresh();
+    return;
+  }
+  startSaving();
+  sync();
+  try {
+    const notebook = notebookFromReply(await request('reorder_lists', {previous, order}));
+    listOrder = null;
+    setNotebook(notebook);
+    channel?.postMessage('changed');
+  } catch (error) {
+    if (error.status === 409) {
+      listOrder = null;
+      refreshQueued = true;
+    }
+    saveError(error, () => listOrderButton.click());
+  } finally {
+    stopSaving();
+    (listOrderButton.hidden ? newList : listOrderButton).focus({preventScroll:true});
+  }
 });
 
 function hideListUndo() {
@@ -524,7 +619,7 @@ function showListUndo(deletion, neighbour) {
     const needsFocus = listUndo.contains(document.activeElement);
     hideListUndo();
     if (needsFocus) {
-      const target = indexLink(neighbour) ?? indexLink(defaultList.id);
+      const target = indexLink(neighbour) ?? indexLink(allLists);
       target?.focus({preventScroll:true});
     }
   }, 6000);
@@ -718,7 +813,7 @@ taskForm.addEventListener('submit', async event => {
   catch (error) { feedback(error.message, true); taskInput.focus(); return; }
   const priority = taskForm.elements.priority.value;
   const selection = activeList === allLists ? destination.value : activeList;
-  const listId = selection === defaultList.id ? null : selection;
+  const listId = selection || null;
   if (!pendingTask || pendingTask.title !== title || pendingTask.priority !== priority || pendingTask.listId !== listId) {
     pendingTask = {id:newId(), title, priority, listId};
   }
