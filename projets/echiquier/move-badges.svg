@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
+  <defs>
+    <path id="exclamation" d="M10.5 4h3v10h-3z M10.5 17h3v3h-3z"/>
+    <path id="question" d="M9 10H6c0-3.4 2.4-6 6-6 3.4 0 6 2 6 5 0 2.3-1.6 3.5-3 4.5-1.2.9-1.7 1.4-1.7 2.5h-3c0-2.7 1.3-3.8 2.9-5 .9-.6 1.7-1.2 1.7-2.2 0-1.1-1-2-2.9-2-1.8 0-3 1.3-3 3.2z M10.3 17.4h3v2.6h-3z"/>
+  </defs>
+  <symbol id="brilliant" viewBox="0 0 24 24">
+    <use xlink:href="#exclamation" x="-4.5"/>
+    <use xlink:href="#exclamation" x="4.5"/>
+  </symbol>
+  <symbol id="great" viewBox="0 0 24 24">
+    <use xlink:href="#exclamation"/>
+  </symbol>
+  <symbol id="best" viewBox="0 0 24 24">
+    <path d="m12 2.5 2.9 6.4 7 .9-5.2 4.8 1.4 6.9-6.1-3.5L5.9 21.5l1.4-6.9-5.2-4.8 7-.9z"/>
+  </symbol>
+  <symbol id="excellent" viewBox="0 0 24 24">
+    <path d="m4 12.5 5 5 11-11" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
+  <symbol id="good" viewBox="0 0 24 24">
+    <circle cx="12" cy="12" r="3"/>
+  </symbol>
+  <symbol id="inaccuracy" viewBox="0 0 24 24">
+    <use xlink:href="#question" transform="translate(-.6) scale(.8 1)"/>
+    <use xlink:href="#exclamation" x="6.3"/>
+  </symbol>
+  <symbol id="mistake" viewBox="0 0 24 24">
+    <use xlink:href="#question"/>
+  </symbol>
+  <symbol id="blunder" viewBox="0 0 24 24">
+    <use xlink:href="#question" transform="translate(-2.2) scale(.75 1)"/>
+    <use xlink:href="#question" transform="translate(8.2) scale(.75 1)"/>
+  </symbol>
+</svg>

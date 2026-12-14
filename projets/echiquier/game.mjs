@@ -1,9 +1,21 @@
 import { Chess } from './vendor/chess.mjs';
 import { approvedGameUrl, cadenceLabel } from './data.mjs';
-import { positionEvaluator } from './position-evaluation.mjs?v=2';
+import { positionEvaluator } from './position-evaluation.mjs?v=3';
+import { classifyMove } from './move-quality.mjs?v=2';
 import { readReplay } from './replay-session.mjs';
 import { boardDrag } from './board-drag.mjs';
 
+const moveQualities = {
+  brilliant: 'Coup brillant',
+  great: 'Très bon coup',
+  best: 'Meilleur coup',
+  excellent: 'Excellent coup',
+  good: 'Bon coup',
+  inaccuracy: 'Imprécision',
+  mistake: 'Erreur',
+  blunder: 'Gaffe',
+};
+const svgNamespace = 'http://www.w3.org/2000/svg';
 const material = { k: 0, q: 9, r: 5, b: 3, n: 3, p: 1 };
 const pieceNames = { k: 'roi', q: 'dame', r: 'tour', b: 'fou', n: 'cavalier', p: 'pion' };
 const scoreFormat = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 1, maximumFractionDigits: 1, signDisplay: 'exceptZero' });
@@ -31,6 +43,7 @@ function duration(control) {
 function showGame(game, username) {
   const facts = $('game-facts');
   const moves = $('move-list');
+  const moveAnalysisStatus = $('move-analysis-status');
   const board = $('board');
   const bar = $('game-evaluation');
   const fill = $('evaluation-fill');
@@ -127,40 +140,76 @@ function showGame(game, username) {
     bar.title = 'Stockfish · ' + label;
   }
 
-  function evaluate(frame, position) {
-    if (!frame.analysis && position.isCheckmate()) {
-      frame.analysis = { score: { kind: 'checkmate', value: position.turn() === 'w' ? -1 : 1 } };
-    }
-    if (!frame.analysis && position.isStalemate()) frame.analysis = { score: { kind: 'cp', value: 0 } };
-    if (frame.analysis || engineUnavailable) {
-      evaluator?.request(null);
-      showAnalysis(frame.analysis);
-      return;
-    }
+  function updateMoveAnalysisStatus() {
+    const remaining = frames.length > 1 && frames.some(frame => !frame.analysis);
+    const message = remaining
+      ? engineUnavailable ? 'Analyse des coups interrompue.' : 'Analyse des coups en cours…'
+      : '';
+    if (moveAnalysisStatus.textContent !== message) moveAnalysisStatus.textContent = message;
+  }
 
-    // Keep the current evaluation visible until the new position has a score.
-    scoreText.setAttribute('aria-busy', 'true');
-    showBestMove();
+  function receiveAnalysis(frame, analysis) {
+    frame.analysis = analysis;
+    const index = frames.indexOf(frame);
+    if (index === -1) return;
+    updateMoveBadge(index);
+    updateMoveBadge(index + 1);
+    if (index === ply) showAnalysis(analysis);
+    updateMoveAnalysisStatus();
+  }
+
+  function searchPosition(index, boardPosition) {
+    const frame = frames[index];
+    if (frame.analysis) return null;
+    const current = boardPosition ?? new Chess(frame.fen);
+    const sign = current.turn() === 'w' ? 1 : -1;
+    if (current.isCheckmate() || current.isStalemate()) {
+      receiveAnalysis(frame, {
+        score: current.isCheckmate() ? { kind: 'checkmate', value: -sign } : { kind: 'cp', value: 0 },
+      });
+      return null;
+    }
+    const history = index ? ' moves ' + frames.slice(1, index + 1).map(item => item.uci).join(' ') : '';
+    return { frame, position: 'position fen ' + frames[0].fen + history, sign };
+  }
+
+  function backgroundPosition() {
+    for (let index = 0; index < frames.length; index++) {
+      const request = searchPosition(index);
+      if (request) return request;
+    }
+    return null;
+  }
+
+  function evaluate() {
+    const frame = frames[ply];
+    const request = engineUnavailable ? null : searchPosition(ply, position);
+    if (request) {
+      // Keep the current evaluation visible until the new position has a score.
+      scoreText.setAttribute('aria-busy', 'true');
+      showBestMove();
+    } else {
+      showAnalysis(frame.analysis);
+    }
+    if (engineUnavailable) return;
     if (!evaluator) {
+      if (!request && !frames.some(item => !item.analysis)) return;
       const onFailure = () => {
         engineUnavailable = true;
         automaticReply = false;
         evaluator = null;
         if (playStockfish.checked) opponentStatus.textContent = 'Stockfish est indisponible. Désactive le mode pour continuer librement.';
         if (!frames[ply]?.analysis) showAnalysis();
+        updateMoveAnalysisStatus();
       };
       try {
-        evaluator = positionEvaluator((resultFrame, analysis) => {
-          resultFrame.analysis = analysis;
-          if (frames[ply] === resultFrame) showAnalysis(analysis);
-        }, onFailure);
+        evaluator = positionEvaluator(receiveAnalysis, onFailure, backgroundPosition);
       } catch {
         onFailure();
         return;
       }
     }
-    const moves = ply ? ' moves ' + frames.slice(1, ply + 1).map(item => item.uci).join(' ') : '';
-    evaluator.request({ frame, position: 'position fen ' + frames[0].fen + moves, sign: position.turn() === 'w' ? 1 : -1 });
+    evaluator.request(request);
   }
 
   function displayFacts(frame) {
@@ -187,16 +236,61 @@ function showGame(game, username) {
     }
   }
 
+  function updateMoveBadge(index) {
+    const previous = frames[index - 1];
+    const frame = frames[index];
+    const button = moves.children[index - 1];
+    if (!previous?.analysis || !frame?.analysis || !button || button.hasAttribute('title')) return;
+    if (frame.quality === undefined) frame.quality = classifyMove(previous, frame);
+    if (!frame.quality) return;
+
+    const label = moveQualities[frame.quality];
+    button.title = label;
+    button.setAttribute('aria-label', button.getAttribute('aria-label') + ' · ' + label);
+    const badge = document.createElement('span');
+    badge.className = 'move-badge';
+    badge.dataset.quality = frame.quality;
+    badge.setAttribute('aria-hidden', 'true');
+    const icon = document.createElementNS(svgNamespace, 'svg');
+    const shape = document.createElementNS(svgNamespace, 'use');
+    shape.setAttribute('href', './move-badges.svg#' + frame.quality);
+    icon.append(shape);
+    badge.append(icon);
+    button.querySelector('.move-play').append(badge);
+  }
+
   function renderMoveList() {
+    let numberDigits = 1;
     const list = frames.slice(1).map((frame, index) => {
       const [, turn, , , , turnNumber] = frames[index].fen.split(' ');
+      numberDigits = Math.max(numberDigits, turnNumber.length);
+      const punctuation = turn === 'b' ? '…' : '.';
       const button = document.createElement('button');
       button.type = 'button';
       button.dataset.ply = index + 1;
-      button.textContent = turnNumber + (turn === 'b' ? '… ' : '. ') + frame.san;
+      button.setAttribute('aria-label', turnNumber + punctuation + ' ' + frame.san);
+      const content = document.createElement('span');
+      content.className = 'move-content';
+      const turnLabel = document.createElement('span');
+      turnLabel.className = 'move-turn';
+      const digits = document.createElement('span');
+      digits.className = 'move-digits';
+      digits.textContent = turnNumber;
+      turnLabel.append(digits, punctuation);
+      const play = document.createElement('span');
+      play.className = 'move-play';
+      const notation = document.createElement('span');
+      notation.className = 'move-notation';
+      notation.textContent = frame.san;
+      play.append(notation);
+      content.append(turnLabel, play);
+      button.append(content);
       return button;
     });
+    moves.style.setProperty('--move-number-digits', numberDigits);
     moves.replaceChildren(...list);
+    for (let index = 1; index < frames.length; index++) updateMoveBadge(index);
+    updateMoveAnalysisStatus();
     $('variation-toolbar').hidden = frames === originalFrames;
   }
 
@@ -330,7 +424,7 @@ function showGame(game, username) {
       }
     }
     displayFacts(frame);
-    evaluate(frame, position);
+    evaluate();
   }
 
   promotionDialog.addEventListener('close', () => {

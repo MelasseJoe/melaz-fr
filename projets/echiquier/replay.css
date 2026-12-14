@@ -103,9 +103,39 @@
 .game-details dl > div { display: grid; grid-template-columns: minmax(92px, .75fr) minmax(0, 1fr); gap: 8px; border-block-end: 1px solid var(--line); padding-block: 7px; }
 .game-details dt { color: var(--muted); }
 .game-details dd { margin: 0; overflow-wrap: anywhere; }
-#move-list { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; max-height: 246px; overflow-y: auto; margin-block-end: 12px; }
-#move-list button { background: transparent; border: 1px solid var(--line); min-height: 36px; font-size: 13px; }
+#move-list {
+  position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px; max-height: 314.5px; overflow-y: auto; margin-block-end: 12px;
+}
+#move-list button {
+  display: flex; align-items: center; justify-content: center;
+  padding-inline: 12px; text-align: center;
+  background: transparent; border: 1px solid var(--line); min-height: 36px; font-size: 13px;
+}
 #move-list button:hover, #move-list button[aria-current] { background: var(--accent-light); color: var(--accent-dark); }
+.move-content {
+  display: grid; align-items: center; column-gap: 5px;
+  inline-size: min(100%, 108px);
+  grid-template-columns: calc(var(--move-number-digits, 1) * 1ch + .8em) minmax(0, 1fr);
+  text-align: start;
+}
+.move-turn { display: grid; grid-template-columns: minmax(0, 1fr) .8em; white-space: nowrap; }
+.move-digits { text-align: end; font: inherit; font-family: ui-monospace, Menlo, monospace; }
+.move-play { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 4px; }
+.move-notation { overflow-wrap: anywhere; }
+.move-badge {
+  display: inline-grid; flex: none; place-items: center; width: 22px; height: 22px;
+  border-radius: 50%; color: #fff;
+}
+.move-badge svg { display: block; width: 15px; height: 15px; fill: currentColor; }
+.move-badge[data-quality="brilliant"] { background: #16716a; }
+.move-badge[data-quality="great"] { background: #28678a; }
+.move-badge[data-quality="best"], .move-badge[data-quality="excellent"], .move-badge[data-quality="good"] { background: #44634d; }
+.move-badge[data-quality="inaccuracy"] { background: #ffe4a6; color: #633d00; }
+.move-badge[data-quality="mistake"] { background: #9c4a24; }
+.move-badge[data-quality="blunder"] { background: #ad363d; }
+#move-analysis-status { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+#move-analysis-status:empty { margin: 0; }
 @media (max-width: 700px) {
   .replay-page {
     padding-inline: max(8px, env(safe-area-inset-left, 0px)) max(8px, env(safe-area-inset-right, 0px));
