@@ -491,7 +491,7 @@ body.hub-page {background:var(--vitrine-paper);}
   letter-spacing:-.075em;
 }
 #hub-galerie .vitrine .knight-scene {width:min(27vw,275px);height:auto;aspect-ratio:1;justify-self:center;z-index:1;}
-#hub-galerie .vitrine .folders {grid-template-columns:repeat(6,minmax(0,1fr));gap:16px;margin:0;}
+#hub-galerie .vitrine .folders {grid-template-columns:repeat(7,minmax(0,1fr));gap:16px;margin:0;}
 #hub-galerie .vitrine .project {padding:0;border:0;border-radius:20px;touch-action:manipulation;}
 #hub-galerie .vitrine .folder-preview {
   height:auto;

@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#201a29">
+  <meta name="description" content="Fais un peu de tri dans tes photos et aménage le salon de Voltaire.">
+  <title>Pièce par pièce · Melaz</title>
+  <link rel="icon" href="../../assets/favicon.jpg">
+  <link rel="manifest" href="../../manifest.webmanifest">
+  <link rel="apple-touch-icon" href="../../assets/pwa/apple-touch-icon.png">
+  <link rel="stylesheet" href="../../assets/fonts.css">
+  <link rel="stylesheet" href="styles.css?v=20261215-annees-centrees">
+  <script defer src="../../assets/pwa.js"></script>
+  <script type="module" src="app.mjs?v=20261215-annees-tri"></script>
+</head>
+<body data-account="preview">
+  <svg class="symbol-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M19 12H5m7-7-7 7 7 7"/></symbol>
+    <symbol id="coin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m12 7 1.3 3.7L17 12l-3.7 1.3L12 17l-1.3-3.7L7 12l3.7-1.3Z"/></symbol>
+    <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M6 4h12v16H6zm3 5h6m-6 4h6m-6 4h3"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  </svg>
+
+  <header class="topbar">
+    <a class="back" href="../../"><svg aria-hidden="true"><use href="#arrow"/></svg>Melaz</a>
+    <div class="top-actions">
+      <button class="journal-button" id="open-journal" type="button"><svg aria-hidden="true"><use href="#history"/></svg>Journal</button>
+      <span class="wallet"><svg aria-hidden="true"><use href="#coin"/></svg><strong id="balance">0</strong><span>pièces</span></span>
+    </div>
+  </header>
+
+  <main>
+    <header class="intro">
+      <h1>Pièce par pièce</h1>
+      <p>Un peu de tri dans tes photos, un peu plus de confort pour Voltaire.</p>
+    </header>
+
+    <div class="layout">
+      <section class="apartment" aria-labelledby="room-heading">
+        <header class="room-header">
+          <h2 id="room-heading">Le salon de Voltaire</h2>
+          <div class="room-actions">
+            <span id="furniture-count">0 / 17 objets</span>
+            <button type="button" class="secondary" id="toggle-arrangement" aria-expanded="false" aria-controls="arrangement">Aménager</button>
+          </div>
+        </header>
+        <div class="room-viewport" aria-hidden="true">
+          <img class="room-image" id="room-night" src="art/room.webp?v=20261215-voltaire-sieste" width="1200" height="900" alt="" fetchpriority="high" draggable="false">
+          <img class="room-image" id="room-day" src="art/room-day.webp?v=20261215-voltaire-sieste" width="1200" height="900" alt="" draggable="false" hidden>
+          <div class="room-wall-paint room-wall-left" id="room-wall-left" hidden></div>
+          <div class="room-wall-paint room-wall-back" id="room-wall-back" hidden></div>
+          <div id="furniture"></div>
+          <div id="cat-shadow" class="cat-shadow"></div>
+          <div id="cat" class="cat"></div>
+        </div>
+        <p class="cat-caption"><span class="status-dot"></span><span id="cat-caption">Voltaire découvre son salon.</span></p>
+        <div class="arrangement" id="arrangement" hidden>
+          <div class="arrangement-furniture" id="arrangement-furniture">
+          <label for="arrangement-item">Objet</label>
+          <span class="arrangement-select"><select id="arrangement-item"></select></span>
+          <div class="arrangement-buttons" id="arrangement-move" role="group" aria-label="Déplacer l’objet">
+            <button type="button" class="secondary" data-move="left" aria-label="Déplacer vers la gauche">←</button>
+            <button type="button" class="secondary" data-move="up" aria-label="Déplacer vers le haut">↑</button>
+            <button type="button" class="secondary" data-move="down" aria-label="Déplacer vers le bas">↓</button>
+            <button type="button" class="secondary" data-move="right" aria-label="Déplacer vers la droite">→</button>
+          </div>
+          <button type="button" class="secondary" id="rotate-item">Tourner de 90°</button>
+          <button type="button" class="secondary" id="toggle-placement">Installer</button>
+          <button type="button" class="secondary" id="arrangement-variants">Variantes</button>
+          </div>
+          <fieldset class="wall-paints">
+            <legend>Peinture des murs</legend>
+            <label for="paint-left">Mur gauche <span class="arrangement-select"><select id="paint-left"></select></span></label>
+            <label for="paint-back">Mur du fond <span class="arrangement-select"><select id="paint-back"></select></span></label>
+          </fieldset>
+        </div>
+      </section>
+
+      <div class="side">
+        <section class="mission" aria-labelledby="mission-heading">
+          <h2 id="mission-heading">Une petite mission</h2>
+          <button type="button" class="secondary mission-years-button" id="open-mission-years" aria-haspopup="dialog">
+            Années à trier <span id="mission-years-summary">Deux dernières années</span>
+          </button>
+          <div class="mission-meta" id="mission-meta">
+            <span><svg aria-hidden="true"><use href="#clock"/></svg><span id="mission-time"></span></span>
+            <span><svg aria-hidden="true"><use href="#coin"/></svg><span id="mission-reward"></span></span>
+          </div>
+          <h3 id="mission-title"></h3>
+          <p id="mission-description"></p>
+          <div id="mission-ready" class="action-row">
+            <button type="button" class="primary" id="start">Commencer</button>
+            <button type="button" class="plain" id="change">Changer</button>
+          </div>
+          <div id="mission-active" hidden>
+            <div class="action-row">
+              <button type="button" class="primary" id="complete">J’ai terminé</button>
+              <button type="button" class="secondary" id="partial">J’ai avancé<span> · +5</span></button>
+            </div>
+            <button type="button" class="plain later" id="later">Reprendre plus tard</button>
+          </div>
+        </section>
+
+        <section class="shop" aria-labelledby="shop-heading">
+          <h2 id="shop-heading">Boutique</h2>
+          <ul id="catalog" aria-label="Mobilier au sol"></ul>
+          <h3 id="wall-catalog-heading">Décorations murales</h3>
+          <ul id="wall-catalog" aria-labelledby="wall-catalog-heading"></ul>
+          <h3 id="paint-catalog-heading">Peintures murales <span>32 couleurs</span></h3>
+          <div id="paint-catalog" role="group" aria-labelledby="paint-catalog-heading"></div>
+        </section>
+      </div>
+    </div>
+    <p class="feedback" id="feedback" role="status" aria-atomic="true"></p>
+    <noscript><p>Active JavaScript pour choisir une mission et aménager le salon.</p></noscript>
+  </main>
+
+  <dialog id="mission-years-dialog" aria-labelledby="mission-years-heading">
+    <form method="dialog"><button class="close" value="close" aria-label="Fermer le choix des années">×</button></form>
+    <h2 id="mission-years-heading">Années à trier</h2>
+    <p id="mission-years-pending" hidden>Ce choix s’appliquera après la mission en cours.</p>
+    <form id="mission-years-form">
+      <fieldset class="mission-years-mode" aria-label="Période de tri">
+        <label><input type="radio" name="years-mode" value="recent" autofocus> Deux dernières années</label>
+        <label><input type="radio" name="years-mode" value="custom"> Choisir les années</label>
+      </fieldset>
+      <fieldset id="mission-years-custom" class="mission-years-custom" hidden>
+        <legend>Coche une ou plusieurs années</legend>
+        <div id="mission-years-options" class="mission-years-options"></div>
+        <div class="mission-years-add">
+          <label for="mission-year-extra">Autre année</label>
+          <input type="number" id="mission-year-extra" min="1" step="1" inputmode="numeric">
+          <button type="button" class="secondary" id="add-mission-year">Ajouter</button>
+        </div>
+      </fieldset>
+      <div class="action-row"><button type="submit" class="primary" id="save-mission-years">Appliquer</button></div>
+    </form>
+  </dialog>
+  <dialog id="journal" aria-labelledby="journal-heading">
+    <form method="dialog"><button class="close" value="close" aria-label="Fermer le journal" autofocus>×</button></form>
+    <h2 id="journal-heading">Journal de tri</h2>
+    <p id="journal-empty">Tes sessions de tri apparaîtront ici.</p>
+    <ol id="journal-entries"></ol>
+  </dialog>
+  <dialog id="variant-dialog" aria-labelledby="variant-heading">
+    <form method="dialog"><button class="close" value="close" aria-label="Fermer les variantes" autofocus>×</button></form>
+    <h2 id="variant-heading"></h2>
+    <p id="variant-note" hidden>Achète d’abord l’objet pour pouvoir choisir une variante.</p>
+    <ul class="variant-grid" id="variant-options"></ul>
+  </dialog>
+</body>
+</html>

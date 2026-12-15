@@ -30,7 +30,7 @@ function database(): \PDO
 function basePath(): string
 {
     $script = $_SERVER['SCRIPT_NAME'] ?? '/index.php';
-    $prefix = preg_replace('~/(?:auth/[^/]+|projets/(?:tempo|en-route|bibliotheque|plateaux|fabrique)/[^/]*|(?:index|login)\.(?:php|html))$~', '', $script);
+    $prefix = preg_replace('~/(?:auth/[^/]+|projets/(?:tempo|en-route|bibliotheque|plateaux|fabrique|piece-par-piece)/[^/]*|(?:index|login)\.(?:php|html))$~', '', $script);
     return rtrim(is_string($prefix) && $prefix !== $script ? $prefix : '', '/') . '/';
 }
 function nextPath(mixed $value): string
@@ -38,7 +38,7 @@ function nextPath(mixed $value): string
     $base = basePath();
     if (!is_string($value)) return $base;
     $allowed = [$base, $base . 'index.php', $base . 'index.html'];
-    foreach (['tempo', 'en-route', 'bibliotheque', 'plateaux', 'fabrique'] as $project) foreach (['', 'index.php', 'index.html'] as $file) $allowed[] = $base . 'projets/' . $project . '/' . $file;
+    foreach (['tempo', 'en-route', 'bibliotheque', 'plateaux', 'fabrique', 'piece-par-piece'] as $project) foreach (['', 'index.php', 'index.html'] as $file) $allowed[] = $base . 'projets/' . $project . '/' . $file;
     return in_array($value, $allowed, true) ? $value : $base;
 }
 function startSession(): void
@@ -231,11 +231,14 @@ function requireUser(bool $json = true): array
     else header('Location: ' . basePath() . 'login.php?next=' . rawurlencode(nextPath(parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH))));
     exit;
 }
-function protectedPage(string $file): never
+function protectedPage(string $file, ?callable $render = null): never
 {
     header('Cache-Control: no-store, private');
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: same-origin');
-    requireUser(false); session_write_close();
-    header('Content-Type: text/html; charset=utf-8'); readfile($file); exit;
+    $user = requireUser(false); session_write_close();
+    header('Content-Type: text/html; charset=utf-8');
+    if ($render === null) readfile($file);
+    else echo $render(file_get_contents($file), $user);
+    exit;
 }

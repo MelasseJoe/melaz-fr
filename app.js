@@ -15,7 +15,7 @@
   ellipsis: '<circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/>'
  };
  const icon = name => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (paths[name] || paths.braces) + '</svg>';
- const vitrineCovers = new Set(['tempo', 'en-route', 'bibliotheque', 'plateaux', 'fabrique', 'echiquier']);
+ const vitrineCovers = new Set(['tempo', 'en-route', 'bibliotheque', 'plateaux', 'fabrique', 'echiquier', 'piece-par-piece']);
  const grid = page.querySelector('.folders');
  const dialog = page.querySelector('.project-dialog');
  const projects = Array.isArray(window.HUB_PROJECTS) ? window.HUB_PROJECTS : [];
@@ -35,10 +35,11 @@
   if (vitrineCovers.has(project.cover)) {
    const book = document.createElement('span');
    book.className = 'vitrine-book';
+   const revision = project.cover === 'piece-par-piece' ? '?v=carnet-aligne' : '';
    for (const suffix of ['', '-open']) {
     const cover = new Image(340, 352);
     cover.className = suffix ? 'vitrine-book-open' : 'vitrine-book-closed';
-    cover.src = `assets/vitrine/${project.cover}${suffix}.webp`;
+    cover.src = `assets/vitrine/${project.cover}${suffix}.webp${revision}`;
     cover.alt = '';
     cover.draggable = false;
     book.append(cover);
