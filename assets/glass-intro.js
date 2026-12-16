@@ -36,6 +36,14 @@
     [.76, .83, 1.31], [.83, .89, 1.39], [.89, .94, 1.49],
     [.94, .975, 1.61], [.975, 1, 1.72]
   ];
+  // The atlas has five poses, from closed to fully open, in each row.
+  const bookRows = ['tempo', 'en-route', 'bibliotheque', 'plateaux', 'fabrique', 'echiquier', 'piece-par-piece'];
+  const bookPoses = {width: 340, height: 352, count: 5, step: 11 * Math.PI / 180};
+  const bookAtlas = new Image();
+  const books = new Map([...content.querySelectorAll('.vitrine-book[data-cover]')].map(element => [
+    element.querySelector('.vitrine-cover'), {element, row: bookRows.indexOf(element.dataset.cover), pose: 0}
+  ]));
+  const openingBooks = new Set();
   let resolution = 1;
   let sceneWidth = 0;
   let sceneHeight = 0;
@@ -127,15 +135,33 @@
     return {x: rect.left - origin.left, y: rect.top - origin.top, w: rect.width, h: rect.height};
   }
 
-  function sampleImage(image, origin, opacity = 1) {
-    if (!opacity || !image.naturalWidth) return;
+  function sampleImage(image, origin) {
+    if (!image.naturalWidth) return;
     const {x, y, w, h} = locate(image, origin);
     const factor = Math.min(w / image.naturalWidth, h / image.naturalHeight);
     const width = image.naturalWidth * factor;
     const height = image.naturalHeight * factor;
-    sample.globalAlpha = opacity;
     sample.drawImage(image, x + (w - width) / 2, y + (h - height) / 2, width, height);
-    sample.globalAlpha = 1;
+  }
+
+  function updateBookPose(cover) {
+    const book = books.get(cover);
+    const matrix = new DOMMatrixReadOnly(getComputedStyle(cover).transform);
+    const angle = Math.acos(Math.max(-1, Math.min(1, matrix.m11)));
+    const pose = Math.min(bookPoses.count - 1, Math.round(angle / bookPoses.step));
+    if (pose === book.pose) return false;
+    book.pose = pose;
+    return true;
+  }
+
+  function sampleBooks(origin) {
+    if (!bookAtlas.naturalWidth) return;
+    for (const {element, row, pose} of books.values()) {
+      if (row < 0 || element.hasAttribute('data-entering')) continue;
+      const {x, y, w, h} = locate(element, origin);
+      sample.drawImage(bookAtlas, pose * bookPoses.width, row * bookPoses.height,
+        bookPoses.width, bookPoses.height, x, y, w, h);
+    }
   }
 
   function drawTextLine(text, rect, origin) {
@@ -199,7 +225,7 @@
   }
 
   function captureScene() {
-    if (!scene.width) return;
+    if (!scene.width || workspace.hasAttribute('data-book-entry')) return;
     const origin = overlay.getBoundingClientRect();
     const background = locate(wall, origin);
     sample.clearRect(0, 0, sceneWidth, sceneHeight);
@@ -215,14 +241,12 @@
     sample.drawImage(light, panel.x + hero.clientLeft, panel.y + hero.clientTop, hero.clientWidth, hero.clientHeight);
     sample.restore();
     drawFrame(panel, heroStyle);
-    sampleImage(knight, origin);
+    if (knight.dataset.ready) sampleImage(knight, origin);
     if (eyes.width && eyes.height) {
       const area = locate(eyes, origin);
       sample.drawImage(eyes, area.x, area.y, area.w, area.h);
     }
-    for (const art of content.querySelectorAll('.vitrine-book img')) {
-      sampleImage(art, origin, Number(getComputedStyle(art).opacity));
-    }
+    sampleBooks(origin);
     drawFrame(locate(account, origin), getComputedStyle(account), true);
     const logout = account.querySelector('.account-logout');
     if (logout) {
@@ -232,7 +256,7 @@
       sample.fillStyle = divider.backgroundColor;
       sample.fillRect(area.x, area.y + offset, parseFloat(divider.width), area.h - offset - parseFloat(divider.bottom));
     }
-    for (const label of content.querySelectorAll('.hero h1, .project-label strong, .account-brand, .account-logout, .account-notice')) {
+    for (const label of content.querySelectorAll('.hero h1, .project-label strong, .account-name, .account-logout, .account-notice')) {
       sampleText(label, origin);
     }
   }
@@ -246,11 +270,13 @@
   }
 
   function updateViewport() {
+    if (workspace.hasAttribute('data-book-entry')) return;
     visibleTop = -content.getBoundingClientRect().top;
     visibleBottom = visibleTop + innerHeight;
   }
 
   function fit() {
+    if (workspace.hasAttribute('data-book-entry')) return;
     const width = workspace.clientWidth;
     const height = workspace.clientHeight;
     if (!width || !height) return;
@@ -269,6 +295,7 @@
     }
 
     sizeCanvas(scene, sample, sceneWidth, sceneHeight);
+    if (!bookAtlas.src) bookAtlas.src = 'assets/vitrine/books-refraction.webp?v=20261217-charniere-2d';
     const origin = content.getBoundingClientRect();
     const panel = locate(hero, origin);
     const gallery = locate(content.querySelector('.folders'), origin);
@@ -291,6 +318,7 @@
         return {path, scale};
       });
     }
+    for (const cover of books.keys()) updateBookPose(cover);
     captureScene();
     updateViewport();
   }
@@ -391,6 +419,11 @@
     }
     if (now - lastDraw < 28) return;
     lastDraw = now;
+    let bookPoseChanged = false;
+    for (const cover of openingBooks) {
+      if (updateBookPose(cover)) bookPoseChanged = true;
+    }
+    if (bookPoseChanged) captureScene();
     for (const lens of lenses) {
       const {progress: t, crossing} = lens;
       const travel = t + crossing.drift * Math.sin(t * Math.PI * 2) / (Math.PI * 2);
@@ -415,25 +448,40 @@
     lastFrame = undefined;
     const enabled = !still.some(query => query.matches);
     overlay.hidden = !enabled;
-    if (enabled && !document.hidden && scene.width) frame = requestAnimationFrame(draw);
+    if (enabled && !document.hidden && scene.width && !workspace.hasAttribute('data-book-entry')) frame = requestAnimationFrame(draw);
   }
 
   const resize = new ResizeObserver(() => { fit(); syncMotion(); });
   resize.observe(workspace);
   resize.observe(hero);
   resize.observe(account);
+  new MutationObserver(syncMotion).observe(workspace, {attributes: true, attributeFilter: ['data-book-entry']});
   new MutationObserver(invalidateScene).observe(account, {childList: true, subtree: true, characterData: true});
   document.fonts.ready.then(invalidateScene);
   dark.addEventListener('change', fit);
   for (const query of still) query.addEventListener('change', () => { fit(); syncMotion(); });
   addEventListener('scroll', updateViewport, {passive: true});
   document.addEventListener('visibilitychange', syncMotion);
-  content.addEventListener('transitionend', event => {
-    if (event.target.closest('.vitrine-book')) invalidateScene();
+  content.addEventListener('transitionrun', event => {
+    if (event.propertyName === 'transform' && books.has(event.target)) openingBooks.add(event.target);
   });
-  for (const art of content.querySelectorAll('.vitrine-book img, .knight-art')) {
-    if (!art.complete) art.addEventListener('load', invalidateScene, {once: true});
+  function finishBookTransition(event) {
+    if (event.propertyName !== 'transform' || !openingBooks.delete(event.target)) return;
+    if (updateBookPose(event.target)) invalidateScene();
   }
+  content.addEventListener('transitionend', finishBookTransition);
+  content.addEventListener('transitioncancel', finishBookTransition);
+  content.addEventListener('vitrine-book-visibility', () => {
+    if (workspace.clientWidth !== sceneWidth || content.clientHeight !== sceneHeight) {
+      fit();
+      syncMotion();
+    } else {
+      captureScene();
+      updateViewport();
+    }
+  });
+  hero.addEventListener('knight-art-change', invalidateScene);
+  bookAtlas.addEventListener('load', invalidateScene, {once: true});
   fit();
   syncMotion();
 })();
