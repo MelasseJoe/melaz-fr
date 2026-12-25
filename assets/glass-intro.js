@@ -1,7 +1,8 @@
 (() => {
   'use strict';
 
-  const workspace = document.querySelector('#hub-galerie .vitrine');
+  const root = document.getElementById('hub-galerie');
+  const workspace = root.querySelector('.vitrine');
   const content = workspace.querySelector('.content');
   const hero = workspace.querySelector('.hero');
   const account = workspace.querySelector('.account-glass');
@@ -248,15 +249,7 @@
     }
     sampleBooks(origin);
     drawFrame(locate(account, origin), getComputedStyle(account), true);
-    const logout = account.querySelector('.account-logout');
-    if (logout) {
-      const area = locate(logout, origin);
-      const divider = getComputedStyle(logout, '::before');
-      const offset = parseFloat(divider.top);
-      sample.fillStyle = divider.backgroundColor;
-      sample.fillRect(area.x, area.y + offset, parseFloat(divider.width), area.h - offset - parseFloat(divider.bottom));
-    }
-    for (const label of content.querySelectorAll('.hero h1, .project-label strong, .account-name, .account-logout, .account-notice')) {
+    for (const label of content.querySelectorAll('.hero h1, .project-label strong, .account-name')) {
       sampleText(label, origin);
     }
   }

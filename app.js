@@ -141,6 +141,9 @@
   const openingAngle = coverOpeningAngle(source, hinge);
   const diveDuration = 700;
   const paperFadeDuration = 120;
+  // En mode rapide, le rapprochement commence pendant l'ouverture de la couverture.
+  // Les deux gestes gardent leur durée naturelle, mais ne s'attendent plus.
+  const diveDelay = root.hasAttribute('data-fast-animations') ? 150 : openingDuration;
   source.setAttribute('data-entering', '');
   source.dispatchEvent(new Event('vitrine-book-visibility', {bubbles: true}));
   page.setAttribute('data-book-entry', '');
@@ -152,7 +155,7 @@
    const decor = Math.min(scale, backdropScale);
    return {offset, decor, book: scale / decor};
   });
-  const diveTiming = {delay: openingDuration, duration: diveDuration, easing: 'ease-in-out', fill: 'both'};
+  const diveTiming = {delay: diveDelay, duration: diveDuration, easing: 'ease-in-out', fill: 'both'};
   const movement = page.animate(frames.map(({offset, decor}) => ({
    offset, transformOrigin: cameraOrigin, transform: `scale(${decor})`
   })), diveTiming);
@@ -174,7 +177,7 @@
   ], coverTiming);
   const paper = scene.animate([
    {opacity: 0}, {opacity: 1}
-  ], {delay: openingDuration + diveDuration - paperFadeDuration, duration: paperFadeDuration, easing: 'ease-out', fill: 'both'});
+  ], {delay: diveDelay + diveDuration - paperFadeDuration, duration: paperFadeDuration, easing: 'ease-out', fill: 'both'});
 
   const entry = {scene, source, cover, hinge, animations: [movement, closeUp, opening, turn, paper], navigating: false};
   bookEntry = entry;

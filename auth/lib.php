@@ -150,7 +150,21 @@ final class Accounts
     }
     public function saveSettings(int $id, string $namespace, array $settings): array
     {
-        if ($namespace !== 'en-route') throw new AuthError('Préférence inconnue.', 422);
+        if ($namespace === 'hub') {
+            if (!is_bool($settings['fastAnimations'] ?? null)) throw new AuthError('La vitesse des animations est invalide.', 422);
+            $value = ['fastAnimations' => $settings['fastAnimations']];
+        } elseif ($namespace === 'en-route') {
+            $value = $this->transportSettings($id, $namespace, $settings);
+        } else {
+            throw new AuthError('Préférence inconnue.', 422);
+        }
+        $sql = 'INSERT INTO hub_user_settings (user_id, namespace, settings_json) VALUES (?, ?, ?) ';
+        $sql .= $this->db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'ON CONFLICT(user_id, namespace) DO UPDATE SET settings_json = excluded.settings_json' : 'ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json)';
+        $this->db->prepare($sql)->execute([$id, $namespace, json_encode($value, JSON_THROW_ON_ERROR)]);
+        return $value;
+    }
+    private function transportSettings(int $id, string $namespace, array $settings): array
+    {
         $previous = $this->settings($id)[$namespace] ?? [];
         $line = $settings['line'] ?? $previous['line'] ?? ''; $stop = $settings['stop'] ?? $previous['stop'] ?? '';
         if (!is_string($line) || !is_string($stop) || !preg_match('/^(?:line:IDFM:C\d+)?$/D', $line) || !preg_match('/^(?:stop_(?:area|point):IDFM:[a-zA-Z0-9:_-]{1,120})?$/D', $stop) || ($line === '' && $stop !== '')) throw new AuthError('La sélection de transport est invalide.', 422);
@@ -165,11 +179,7 @@ final class Accounts
             $seen[$favorite['line']] = true;
             $clean[] = ['line' => $favorite['line'], 'stop' => $favorite['stop']];
         }
-        $value = ['line' => $line, 'stop' => $stop, 'favorites' => $clean];
-        $sql = 'INSERT INTO hub_user_settings (user_id, namespace, settings_json) VALUES (?, ?, ?) ';
-        $sql .= $this->db->getAttribute(\PDO::ATTR_DRIVER_NAME) === 'sqlite' ? 'ON CONFLICT(user_id, namespace) DO UPDATE SET settings_json = excluded.settings_json' : 'ON DUPLICATE KEY UPDATE settings_json = VALUES(settings_json)';
-        $this->db->prepare($sql)->execute([$id, $namespace, json_encode($value, JSON_THROW_ON_ERROR)]);
-        return $value;
+        return ['line' => $line, 'stop' => $stop, 'favorites' => $clean];
     }
 }
 function currentUser(?Accounts $accounts = null): ?array

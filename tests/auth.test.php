@@ -52,6 +52,15 @@ check($accounts->settings(1)['en-route']['line'] === 'line:IDFM:C01384', 'écrit
 $accounts->saveSettings(1,'en-route',['line'=>'line:IDFM:C01384','stop'=>'','user_id'=>2]);
 check($accounts->settings(2)['en-route']['line'] === 'line:IDFM:C01371', 'identifiant de compte envoyé dans les préférences ignoré');
 try { $accounts->saveSettings(1,'en-route',['line'=>'javascript:evil','stop'=>'']); check(false,'injection'); } catch (HubAuth\AuthError $e) { check($e->status === 422,'sélection de transport invalide refusée'); }
+check(!isset($accounts->settings(1)['hub']), 'animations normales par défaut sans préférence enregistrée');
+check($accounts->saveSettings(1, 'hub', ['fastAnimations' => true, 'user_id' => 2]) === ['fastAnimations' => true], 'accélération sauvegardée avec un booléen strict');
+check((new HubAuth\Accounts($db))->settings(1)['hub']['fastAnimations'] === true && !isset($accounts->settings(2)['hub']), 'accélération restaurée et isolée par compte');
+foreach ([[], ['fastAnimations' => null], ['fastAnimations' => 'true'], ['fastAnimations' => 1]] as $invalid) {
+    try { $accounts->saveSettings(1, 'hub', $invalid); check(false, 'vitesse invalide'); }
+    catch (HubAuth\AuthError $e) { check($e->status === 422, 'préférence hub non booléenne refusée'); }
+}
+$accounts->saveSettings(1, 'hub', ['fastAnimations' => false]);
+check($accounts->settings(1)['hub']['fastAnimations'] === false && isset($accounts->settings(1)['en-route']), 'désactivation sauvegardée sans modifier les préférences des projets');
 $favoriteDays = [['line'=>'line:IDFM:C01384','stop'=>'stop_area:IDFM:71324'],['line'=>'line:IDFM:C01371','stop'=>'stop_area:IDFM:70001'],['line'=>'line:IDFM:C01376','stop'=>'stop_area:IDFM:70002']];
 $accounts->saveSettings(1,'en-route',['favorites'=>$favoriteDays]);
 check($accounts->settings(1)['en-route']['favorites'] === $favoriteDays, 'trois lignes favorites sauvegardées pour le propriétaire');

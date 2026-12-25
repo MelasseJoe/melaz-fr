@@ -77,3 +77,5 @@ Les fichiers `hub-config.php`, `tempo-config.php`, `en-route-config.php`, les ca
 ## Références techniques
 
 Le calcul hors ligne suit le profil PBKDF2-HMAC-SHA-256 à 600 000 itérations du [guide OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html). La session suit les recommandations du [manuel PHP](https://www.php.net/manual/en/features.session.security.management.php).
+
+- **Hub** : le menu du pseudo permet d’accélérer les transitions utiles (ouverture et rapprochement du livre en parallèle, sans modifier la vitesse des animations décoratives). Le réglage est désactivé en l’absence de préférence et enregistré après une courte temporisation par compte dans `hub_user_settings` (namespace `hub`, clé booléenne `fastAnimations`). Aucun nouvel import SQL n’est nécessaire.
