@@ -57,6 +57,19 @@ Ce serveur Python ne fait pas fonctionner la base de Tempo. Pour tester Tempo lo
 utilise PHP et MySQL, importe `projets/tempo/schema.sql`, configure `projets/tempo/config.php`,
 puis lance `php -S localhost:8000 -t .` depuis ce dossier.
 
+La relecture calcule les coups dans le navigateur, avec Stockfish 19 Lite dans un Web Worker.
+Le moteur conserve une recherche MultiPV 2 de 350 ms maximum par position : profondeur 16 en arrière-plan, 18 pour une nouvelle position demandée par le joueur.
+Les badges utilisent une approximation de l'espérance de score adaptée aux cotes des deux joueurs (cotes du PGN en priorité, puis archives, puis 1500 par défaut), et non le WDL de Stockfish, qui est calibré sur les parties entre moteurs. Les seuils de perte sont complétés par des règles sur les mats, les différences de centipions et les pertes/gains matériels observables dans les variantes déjà calculées. Les sacrifices ne sont qualifiés de brillants que si le moteur les recommande et que la variante montre un sacrifice accepté, une position saine et une alternative nettement moins bonne. Ce modèle est propre à Échiquier : il ne reproduit pas les coefficients propriétaires ni toutes les catégories de Chess.com. Aucun appel ni recherche moteur supplémentaire n'est nécessaire pour attribuer les badges.
+
+Pour les tests de l’analyse, depuis la racine du dépôt :
+
+```sh
+node --test tests/echiquier-analysis.test.mjs tests/echiquier-stockfish.test.mjs
+node tests/echiquier-analysis.browser.test.mjs # requiert Playwright et Chromium
+```
+
+Références : [classification Chess.com](https://support.chess.com/en/articles/8572705-how-are-moves-classified-what-is-a-blunder-or-brilliant-etc), [WDL Stockfish](https://official-stockfish.github.io/docs/stockfish-wiki/Useful-data.html), [exemple de comparaison par Elo publié par un membre de Chess.com](https://www.chess.com/blog/Duckfest/game-review-common-confusion).
+
 Le site suit le thème clair/sombre du système. Il adapte la grille aux petits écrans et respecte le réglage de réduction des animations. Les carnets sont accessibles au clavier ; les emplacements à venir s’ouvrent dans une fenêtre fermable avec Échap.
 
 ## Connexion conservée entre les visites

@@ -26,6 +26,9 @@
   <symbol id="mistake" viewBox="0 0 24 24">
     <use xlink:href="#question"/>
   </symbol>
+  <symbol id="miss" viewBox="0 0 24 24">
+    <path d="M20 13a8 8 0 1 1-9-9 M14 4h6v6 M20 4l-7 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </symbol>
   <symbol id="blunder" viewBox="0 0 24 24">
     <use xlink:href="#question" transform="translate(-2.2) scale(.75 1)"/>
     <use xlink:href="#question" transform="translate(8.2) scale(.75 1)"/>

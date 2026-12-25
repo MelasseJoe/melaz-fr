@@ -1,7 +1,7 @@
 import { Chess } from './vendor/chess.mjs';
 import { approvedGameUrl, cadenceLabel } from './data.mjs';
-import { positionEvaluator } from './position-evaluation.mjs?v=3';
-import { classifyMove } from './move-quality.mjs?v=2';
+import { positionEvaluator } from './position-evaluation.mjs?v=4';
+import { classifyMove, gameRatings } from './move-quality.mjs?v=3';
 import { readReplay } from './replay-session.mjs';
 import { boardDrag } from './board-drag.mjs';
 
@@ -13,6 +13,7 @@ const moveQualities = {
   good: 'Bon coup',
   inaccuracy: 'Imprécision',
   mistake: 'Erreur',
+  miss: 'Occasion manquée',
   blunder: 'Gaffe',
 };
 const svgNamespace = 'http://www.w3.org/2000/svg';
@@ -41,6 +42,7 @@ function duration(control) {
 }
 
 function showGame(game, username) {
+  const ratings = gameRatings(game);
   const facts = $('game-facts');
   const moves = $('move-list');
   const moveAnalysisStatus = $('move-analysis-status');
@@ -163,8 +165,9 @@ function showGame(game, username) {
     if (frame.analysis) return null;
     const current = boardPosition ?? new Chess(frame.fen);
     const sign = current.turn() === 'w' ? 1 : -1;
-    if (current.isCheckmate() || current.isStalemate()) {
+    if (current.isCheckmate() || current.isStalemate() || current.isInsufficientMaterial() || current.isDrawByFiftyMoves()) {
       receiveAnalysis(frame, {
+        terminal: true,
         score: current.isCheckmate() ? { kind: 'checkmate', value: -sign } : { kind: 'cp', value: 0 },
       });
       return null;
@@ -241,7 +244,7 @@ function showGame(game, username) {
     const frame = frames[index];
     const button = moves.children[index - 1];
     if (!previous?.analysis || !frame?.analysis || !button || button.hasAttribute('title')) return;
-    if (frame.quality === undefined) frame.quality = classifyMove(previous, frame);
+    if (frame.quality === undefined) frame.quality = classifyMove(previous, frame, ratings);
     if (!frame.quality) return;
 
     const label = moveQualities[frame.quality];
@@ -253,7 +256,7 @@ function showGame(game, username) {
     badge.setAttribute('aria-hidden', 'true');
     const icon = document.createElementNS(svgNamespace, 'svg');
     const shape = document.createElementNS(svgNamespace, 'use');
-    shape.setAttribute('href', './move-badges.svg#' + frame.quality);
+    shape.setAttribute('href', './move-badges.svg?v=2#' + frame.quality);
     icon.append(shape);
     badge.append(icon);
     button.querySelector('.move-play').append(badge);

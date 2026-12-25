@@ -133,6 +133,7 @@
 .move-badge[data-quality="best"], .move-badge[data-quality="excellent"], .move-badge[data-quality="good"] { background: #44634d; }
 .move-badge[data-quality="inaccuracy"] { background: #ffe4a6; color: #633d00; }
 .move-badge[data-quality="mistake"] { background: #9c4a24; }
+.move-badge[data-quality="miss"] { background: #78507b; }
 .move-badge[data-quality="blunder"] { background: #ad363d; }
 #move-analysis-status { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
 #move-analysis-status:empty { margin: 0; }
